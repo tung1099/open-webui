@@ -1688,6 +1688,23 @@ async def generate_chat_completion(
             timeout=get_client_timeout(stream=is_streaming_request),
         )
 
+        # The gateway rejected the user's token: renew it and send the request once more.
+        if r.status == 401 and api_config.get('auth_type') == 'viettel_gateway' and user:
+            from open_webui.utils import viettel_gateway
+
+            fresh_token = await viettel_gateway.token_rejected(user.id)
+            if fresh_token:
+                await cleanup_response(r, relay)
+                r = await session.request(
+                    method='POST',
+                    url=request_url,
+                    data=payload,
+                    headers={**headers, 'Authorization': f'Bearer {fresh_token}'},
+                    cookies=cookies,
+                    ssl=AIOHTTP_CLIENT_SESSION_SSL,
+                    timeout=get_client_timeout(stream=is_streaming_request),
+                )
+
         # Check if response is SSE
         if 'text/event-stream' in r.headers.get('Content-Type', ''):
             # If the provider returned an error status with SSE content-type,
@@ -1746,6 +1763,12 @@ async def generate_chat_completion(
 
             if r.status >= 400:
                 retry_headers = {k: v for k, v in r.headers.items() if k.lower() in ('retry-after', 'retry-after-ms')}
+                if api_config.get('auth_type') == 'viettel_gateway':
+                    from open_webui.utils import viettel_gateway
+
+                    limited_status, response = viettel_gateway.quota_error(r.status, response)
+                    if limited_status != r.status:
+                        return JSONResponse(status_code=limited_status, content=response)
                 await publish_model_provider_request_failed(
                     request,
                     actor=user,

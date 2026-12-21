@@ -222,6 +222,17 @@ async def get_headers_and_cookies(
         if oauth_token:
             token = f'{oauth_token.get("access_token", "")}'
 
+    elif auth_type == 'viettel_gateway':
+        # The user's own gateway token: the browser never holds it.
+        from open_webui.utils import viettel_gateway
+
+        if user:
+            try:
+                token = await viettel_gateway.get_access_token(user.id)
+            except viettel_gateway.GatewayAuthError as e:
+                log.warning('No gateway token for user %s: %s', user.id, e.code)
+            headers.update(viettel_gateway.trace_headers(user))
+
     elif auth_type in ('azure_ad', 'microsoft_entra_id'):
         token = await asyncio.to_thread(get_microsoft_entra_id_access_token)
 

@@ -941,6 +941,48 @@ OAUTH_CLIENT_INFO_ENCRYPTION_KEY = os.getenv('OAUTH_CLIENT_INFO_ENCRYPTION_KEY',
 
 OAUTH_SESSION_TOKEN_ENCRYPTION_KEY = os.getenv('OAUTH_SESSION_TOKEN_ENCRYPTION_KEY', WEBUI_SECRET_KEY)
 
+####################################
+# Viettel AI gateway (phone + OTP login, per-user token on model calls)
+####################################
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        value = int(os.getenv(name, default))
+        return value if value > 0 else default
+    except (TypeError, ValueError):
+        return default
+
+
+VIETTEL_DEFAULT_BASE_URL = 'https://agent.viettelai.vn/v1'
+
+# `off` keeps the stock login. `otp-gateway` signs users in with phone + OTP through the gateway.
+# Setting VIETTEL_AI_BASE_URL alone turns it on; VIETTEL_LOGIN=off turns it off explicitly.
+VIETTEL_LOGIN = (
+    os.getenv('VIETTEL_LOGIN', 'otp-gateway' if os.getenv('VIETTEL_AI_BASE_URL') else 'off').strip().lower()
+)
+ENABLE_VIETTEL_LOGIN = VIETTEL_LOGIN == 'otp-gateway'
+
+VIETTEL_AI_BASE_URL = (os.getenv('VIETTEL_AI_BASE_URL') or VIETTEL_DEFAULT_BASE_URL).strip().rstrip('/')
+# Connect straight to this IP when DNS fails; Host and TLS SNI keep the real hostname.
+VIETTEL_AI_BASE_IP = os.getenv('VIETTEL_AI_BASE_IP', '').strip()
+VIETTEL_OTP_AUTH_PATH = '/' + os.getenv('VIETTEL_OTP_AUTH_PATH', '/desktop/api/auth').strip().strip('/')
+VIETTEL_OTP_TTL_MINUTES = _env_int('VIETTEL_OTP_TTL_MINUTES', 5)
+VIETTEL_OTP_RESEND_SECONDS = _env_int('VIETTEL_OTP_RESEND_SECONDS', 60)
+VIETTEL_AUTH_REQUEST_TIMEOUT_SECONDS = _env_int('VIETTEL_AUTH_REQUEST_TIMEOUT_SECONDS', 15)
+
+# Langfuse trace headers sent with every model call: X-User-Id and X-Trace-Tags.
+VIETTEL_TRACE_TAGS = os.getenv('VIETTEL_TRACE_TAGS', 'on').strip().lower() in ('on', 'true', '1')
+VIETTEL_TRACE_TAGS_VALUE = os.getenv('VIETTEL_TRACE_TAGS_VALUE', '').strip()
+VIETTEL_TRACE_USER_PREFIX = os.getenv('VIETTEL_TRACE_USER_PREFIX', 'agent_desktop').strip()
+
+# Role given to a phone account on first sign-in. The gateway has already vetted the number.
+VIETTEL_DEFAULT_ROLE = os.getenv('VIETTEL_DEFAULT_ROLE', 'user').strip().lower()
+if VIETTEL_DEFAULT_ROLE not in ('user', 'pending'):
+    VIETTEL_DEFAULT_ROLE = 'user'
+# Comma-separated phone numbers that are admins (0912345678,0987654321).
+VIETTEL_ADMIN_PHONES = {p.strip() for p in os.getenv('VIETTEL_ADMIN_PHONES', '').split(',') if p.strip()}
+
 # Maximum number of concurrent OAuth sessions per user per provider
 # This prevents unbounded session growth while allowing multi-device usage
 OAUTH_MAX_SESSIONS_PER_USER = int(os.getenv('OAUTH_MAX_SESSIONS_PER_USER', '10'))

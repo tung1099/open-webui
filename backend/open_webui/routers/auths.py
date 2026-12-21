@@ -31,6 +31,7 @@ from open_webui.env import (
     AIOHTTP_CLIENT_SESSION_SSL,
     ENABLE_BEARER_SESSIONS,
     ENABLE_INITIAL_ADMIN_SIGNUP,
+    ENABLE_VIETTEL_LOGIN,
     ENABLE_OAUTH_TOKEN_EXCHANGE,
     OAUTH_TOKEN_EXCHANGE_RATE_LIMIT,
     OAUTH_TOKEN_EXCHANGE_RATE_LIMIT_WINDOW,
@@ -1066,6 +1067,10 @@ async def signout(request: Request, response: Response, db: AsyncSession = Depen
     if data and data.get('typ', 'session') in {'session', 'refresh'} and data.get('id') and data.get('sid'):
         actor = await Users.get_user_by_id(data['id'], db=db)
         await revoke_session(data['sid'], data['id'])
+        if ENABLE_VIETTEL_LOGIN:
+            from open_webui.utils.viettel_gateway import end_session as end_gateway_session
+
+            await end_gateway_session(data['id'])
         if session and session.user_id == data['id']:
             sessions = await OAuthSessions.get_sessions_by_user_id(session.user_id, db=db)
             # Keep the only session for this provider: automations and API key calls use it

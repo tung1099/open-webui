@@ -81,6 +81,7 @@ from open_webui.config import (
 )
 from open_webui.constants import ERROR_MESSAGES, TASKS
 from open_webui.env import (
+    ENABLE_VIETTEL_LOGIN,
     AIOHTTP_CLIENT_SESSION_SSL,
     AUDIT_EXCLUDED_PATHS,
     AUDIT_INCLUDED_PATHS,
@@ -204,6 +205,7 @@ from open_webui.routers import (
     users,
     utils,
     videos,
+    viettel_auth,
 )
 from open_webui.routers.retrieval import (
     get_app_embedding_function,
@@ -443,6 +445,10 @@ async def lifespan(app: FastAPI):
 
     await validate_mfa_configuration()
     await initialize_runtime_config(app)
+    if ENABLE_VIETTEL_LOGIN:
+        from open_webui.utils.viettel_gateway import ensure_model_connection
+
+        await ensure_model_connection()
     await migrate_legacy_webhook_config()
     await migrate_legacy_image_config()
     request = Request(
@@ -812,6 +818,7 @@ from open_webui.routers import tether
 
 app.include_router(tether.router, prefix='/api/v1/tether', tags=['tether'])
 app.include_router(auths.router, prefix='/api/v1/auths', tags=['auths'])
+app.include_router(viettel_auth.router, prefix='/api/v1/auths/gateway', tags=['auths'])
 app.include_router(mfa.router, prefix='/api/v1/auths/mfa', tags=['auths'])
 app.include_router(users.router, prefix='/api/v1/users', tags=['users'])
 
@@ -2525,6 +2532,7 @@ async def get_app_config(request: Request):
             'enable_ldap': config.get('ldap.enable'),
             'enable_signup': config.get('ui.enable_signup'),
             'enable_login_form': config.get('ui.enable_login_form'),
+            'enable_viettel_login': ENABLE_VIETTEL_LOGIN,
             'enable_websocket': ENABLE_WEBSOCKET_SUPPORT,
             **(
                 {'websocket_heartbeat_interval': WEBSOCKET_HEARTBEAT_INTERVAL}

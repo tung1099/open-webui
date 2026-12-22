@@ -197,6 +197,7 @@ from open_webui.routers import (
     runtimes,
     scim,
     search,
+    skillhub,
     skills,
     system_model,
     tasks,
@@ -842,6 +843,7 @@ app.include_router(prompts.router, prefix='/api/v1/prompts', tags=['prompts'])
 app.include_router(tools.router, prefix='/api/v1/tools', tags=['tools'])
 app.include_router(mcp.router, prefix='/api/v1/mcp', tags=['mcp'])
 app.include_router(skills.router, prefix='/api/v1/skills', tags=['skills'])
+app.include_router(skillhub.router, prefix='/api/v1/skillhub', tags=['skillhub'])
 
 app.include_router(memories.router, prefix='/api/v1/memories', tags=['memories'])
 app.include_router(folders.router, prefix='/api/v1/folders', tags=['folders'])

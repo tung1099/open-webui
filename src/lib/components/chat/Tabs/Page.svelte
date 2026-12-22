@@ -108,6 +108,7 @@
 		'/workspace/skills': () => import('$lib/components/workspace/Skills.svelte'),
 		'/workspace/skills/create': () => import('$lib/components/workspace/Skills/CreateSkill.svelte'),
 		'/workspace/skills/edit': () => import('$lib/components/workspace/Skills/EditSkill.svelte'),
+		'/skills': () => import('$lib/components/skillhub/SkillHub.svelte'),
 		'/playground': () => import('$lib/components/playground/Chat.svelte'),
 		'/playground/completions': () => import('$lib/components/playground/Completions.svelte'),
 		'/playground/images': () => import('$lib/components/playground/Images.svelte')
@@ -159,6 +160,7 @@
 		(parts[1] !== 'channels' ||
 			($config?.features?.enable_channels &&
 				($user?.role === 'admin' || ($user?.permissions?.features?.channels ?? true)))) &&
+		(parts[1] !== 'skills' || $user?.role === 'admin' || $user?.permissions?.workspace?.skills) &&
 		(parts[1] !== 'playground' || $user?.role === 'admin') &&
 		(parts[1] !== 'workspace' ||
 			!parts[2] ||

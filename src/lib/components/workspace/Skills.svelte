@@ -7,6 +7,8 @@
 
 	import CommentsDropdown from '$lib/components/comments/CommentsDropdown.svelte';
 	import type { CommentsRequest } from '$lib/components/comments/CommentsPanel.svelte';
+	/** Whether to end with the link to community skills. */
+	export let community = true;
 	let listElement: HTMLElement;
 	let searchInput: HTMLInputElement;
 	let comments: CommentsRequest | null = null;
@@ -746,7 +748,7 @@
 			<span class="  font-normal">{resolveLocalizedResource(selectedSkill, $i18n.language)}</span>.
 		</div>
 	</DeleteConfirmDialog>
-	{#if $config?.features?.enable_community_sharing}
+	{#if community && $config?.features?.enable_community_sharing}
 		<CommunityDiscover
 			href="https://openwebui.com/search?type=skill"
 			title={$i18n.t('Discover a skill')}

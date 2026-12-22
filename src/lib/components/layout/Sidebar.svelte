@@ -145,11 +145,12 @@
 	import XMarkIcon from '../icons/XMark.svelte';
 	import ConfirmDialog from '../common/ConfirmDialog.svelte';
 	import MoreHorizontalIcon from './Sidebar/icons/MoreHorizontal.svelte';
+	import PuzzleIcon from '../icons/Puzzle.svelte';
 	import EyeSlashIcon from '../icons/EyeSlash.svelte';
 	import PlusIcon from './Sidebar/icons/Plus.svelte';
 	import MobileSwipePanel from '../common/MobileSwipePanel.svelte';
 
-	const DEFAULT_PINNED_ITEMS = ['library', 'workspace'];
+	const DEFAULT_PINNED_ITEMS = ['library', 'workspace', 'skills'];
 	// Notes and Canvas became one Library item: a saved pin of either is a pin of Library.
 	const toLibrary = (items: string[]) => [
 		...new Set(items.map((id) => (id === 'notes' || id === 'canvas' ? 'library' : id)))
@@ -480,6 +481,8 @@
 					$user?.permissions?.workspace?.tools ||
 					$user?.permissions?.workspace?.skills
 				);
+			case 'skills':
+				return $user?.role === 'admin' || $user?.permissions?.workspace?.skills;
 			case 'automations':
 				return $canUseAutomations;
 			case 'calendar':
@@ -498,6 +501,7 @@
 		const items = {
 			library: { label: $i18n.t('Library'), href: '/library', iconType: 'library' },
 			workspace: { label: $i18n.t('Workspace'), href: '/workspace', iconType: 'workspace' },
+			skills: { label: $i18n.t('Skill Hub'), href: '/skills', iconType: 'skills' },
 			automations: { label: $i18n.t('Automations'), href: '/automations', iconType: 'automations' },
 			calendar: { label: $i18n.t('Calendar'), href: '/calendar', iconType: 'calendar' },
 			tasks: { label: $i18n.t('Tasks'), href: '/tasks', iconType: 'tasks' },
@@ -1660,6 +1664,8 @@
 												<NotesIcon className="size-3.75" strokeWidth="1.5" />
 											{:else if itemId === 'workspace'}
 												<WorkspaceIcon className="size-3.75" strokeWidth="1.5" />
+											{:else if itemId === 'skills'}
+												<PuzzleIcon className="size-3.75" strokeWidth="1.5" />
 											{:else if itemId === 'automations'}
 												<ClockIcon className="size-3.75" strokeWidth="1.5" />
 											{:else if itemId === 'calendar'}
@@ -1913,6 +1919,8 @@
 													<NotesIcon className="size-3.75" strokeWidth="1.5" />
 												{:else if itemId === 'workspace'}
 													<WorkspaceIcon className="size-3.75" strokeWidth="1.5" />
+												{:else if itemId === 'skills'}
+													<PuzzleIcon className="size-3.75" strokeWidth="1.5" />
 												{:else if itemId === 'automations'}
 													<ClockIcon className="size-3.75" strokeWidth="1.5" />
 												{:else if itemId === 'calendar'}

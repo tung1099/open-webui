@@ -954,6 +954,11 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+# A SkillHub registry to browse and install skills from. Empty turns Discover off.
+SKILLHUB_URL = os.getenv('SKILLHUB_URL', '').strip().rstrip('/')
+# Only needed for skills that are not public. It is used for everyone who can open Skill Hub.
+SKILLHUB_TOKEN = os.getenv('SKILLHUB_TOKEN', '').strip()
+
 VIETTEL_DEFAULT_BASE_URL = 'https://agent.viettelai.vn/v1'
 
 # `off` keeps the stock login. `otp-gateway` signs users in with phone + OTP through the gateway.

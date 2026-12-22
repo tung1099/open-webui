@@ -116,6 +116,7 @@
 	import CanvasIcon from '$lib/components/icons/Canvas.svelte';
 	import CubeIcon from '$lib/components/icons/Cube.svelte';
 	import WorkspaceIcon from '$lib/components/layout/Sidebar/icons/Workspace.svelte';
+	import PuzzleIcon from '$lib/components/icons/Puzzle.svelte';
 	import ClockIcon from '$lib/components/layout/Sidebar/icons/Clock.svelte';
 	import CalendarIcon from '$lib/components/layout/Sidebar/icons/Calendar.svelte';
 	import CodeIcon from '$lib/components/layout/Sidebar/icons/Code.svelte';
@@ -709,6 +710,7 @@
 		artifacts: CubeIcon,
 		library: NotesIcon,
 		workspace: WorkspaceIcon,
+		skills: PuzzleIcon,
 		automations: ClockIcon,
 		calendar: CalendarIcon,
 		playground: CodeIcon,

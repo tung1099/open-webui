@@ -100,7 +100,7 @@
 				</a>
 			{:else}
 				{#if events}
-					<p class="col-span-3 text-base-400 dark:text-base-500">{$i18n.t('No upcoming events')}</p>
+					<p class="col-span-3 text-base-600 dark:text-base-400">{$i18n.t('No upcoming events')}</p>
 				{/if}
 			{/each}
 		</div>
@@ -122,7 +122,7 @@
 					<span class="flex items-center justify-center">
 						<span
 							class="flex size-4 items-center justify-center rounded-full {isToday
-								? 'bg-blue-500 text-white'
+								? 'bg-base-900 text-base-0 dark:bg-base-100 dark:text-base-900'
 								: day.getMonth() !== today.getMonth()
 									? 'text-base-300 dark:text-base-600'
 									: ''}">{day.getDate()}</span

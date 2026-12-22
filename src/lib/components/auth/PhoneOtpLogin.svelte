@@ -299,10 +299,10 @@
 	};
 
 	const field =
-		'h-9 w-full rounded-lg border border-base-100/50 bg-base-50/40 px-3 text-sm text-base-800 outline-hidden transition-colors placeholder:text-base-300 focus:border-blue-400 disabled:opacity-50 dark:border-base-0/[0.06] dark:bg-base-0/[0.03] dark:text-base-200 dark:placeholder:text-base-700 dark:focus:border-blue-500';
+		'h-11 w-full rounded-xl border border-base-100/50 bg-base-50/40 px-3 text-sm text-base-800 outline-hidden transition-colors placeholder:text-base-300 focus:border-base-900 disabled:opacity-50 dark:border-base-0/[0.06] dark:bg-base-0/[0.03] dark:text-base-200 dark:placeholder:text-base-700 dark:focus:border-base-100';
 	const label = 'mb-1 block text-xs font-medium text-base-800 dark:text-base-200';
 	const primary =
-		'flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-base-900 px-3 text-sm font-medium text-base-0 transition hover:bg-base-1000 aria-disabled:opacity-60 dark:bg-base-100 dark:text-base-900 dark:hover:bg-base-0';
+		'flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-base-900 px-3 text-sm font-medium text-base-0 transition hover:bg-base-1000 aria-disabled:opacity-60 dark:bg-base-100 dark:text-base-900 dark:hover:bg-base-0';
 	const textButton =
 		'text-xs text-base-600 transition-colors hover:text-base-900 disabled:cursor-not-allowed disabled:opacity-60 dark:text-base-400 dark:hover:text-base-0';
 </script>
@@ -398,7 +398,7 @@
 						aria-label={$i18n.t('Digit {{n}}', { n: index + 1 })}
 						aria-invalid={codeError}
 						disabled={busy || expired}
-						class="size-10 min-w-0 flex-1 rounded-lg border bg-base-50/40 text-center text-lg font-medium text-base-900 outline-hidden transition-colors focus:border-blue-400 disabled:opacity-50 dark:bg-base-0/[0.03] dark:text-base-100 dark:focus:border-blue-500 {codeError
+						class="h-12 min-w-0 flex-1 rounded-xl border bg-base-50/40 text-center text-lg font-medium text-base-900 outline-hidden transition-colors focus:border-base-900 disabled:opacity-50 dark:bg-base-0/[0.03] dark:text-base-100 dark:focus:border-base-100 {codeError
 							? 'border-red-400 dark:border-red-500'
 							: 'border-base-100/50 dark:border-base-0/[0.06]'}"
 						on:input={(e) => onBoxInput(index, e)}

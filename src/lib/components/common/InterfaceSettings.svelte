@@ -109,7 +109,7 @@
 
 	// Admin - Show Update Available Toast
 	let showUpdateToast = true;
-	let showChangelog = true;
+	let showChangelog = false;
 
 	// File
 	let defaultUploadContext: 'full' | 'focused' = 'focused';
@@ -415,7 +415,7 @@
 
 		showUsername = currentSettings?.showUsername ?? false;
 		showUpdateToast = currentSettings?.showUpdateToast ?? true;
-		showChangelog = currentSettings?.showChangelog ?? true;
+		showChangelog = currentSettings?.showChangelog ?? false;
 
 		showEmojiInCall = currentSettings?.showEmojiInCall ?? false;
 		voiceInterruption = currentSettings?.voiceInterruption ?? false;

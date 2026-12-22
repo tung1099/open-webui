@@ -17,8 +17,13 @@ const period = (hour: number) =>
 
 // First word of the name with its first letter upper-cased, so "tim" greets as "Tim".
 // "BAEK Tim" greets by the first word after the upper-cased family name; "Baek, Tim" by the full name.
-export const firstNameOf = (name?: string | null) => {
+// Vietnamese puts the given name last, so "Nguyễn Văn An" greets as "An".
+export const firstNameOf = (name?: string | null, locale?: string | null) => {
 	const full = (name ?? '').trim();
+	if (locale?.startsWith('vi')) {
+		const given = full.split(/\s+/).at(-1) ?? '';
+		return given.charAt(0).toLocaleUpperCase() + given.slice(1);
+	}
 	if (full.includes(',')) return full;
 	const first =
 		full.match(/^(?:\p{Lu}[^\s\p{Ll}]+\s+)+(\S*\p{Ll}\S*)/u)?.[1] ?? full.split(/\s+/)[0];

@@ -8,12 +8,19 @@
 	export let children: Snippet;
 </script>
 
-<section class="flex h-full flex-col overflow-hidden px-5 py-2.5 text-[0.8125rem]">
+<section
+	class="flex h-full flex-col overflow-hidden rounded-2xl bg-base-50 px-4 py-2.5 text-[0.8125rem] dark:bg-base-850"
+>
 	<h3
-		class="mb-1 flex h-5 shrink-0 items-center justify-between gap-3 text-xs text-base-400 dark:text-base-500"
+		class="mb-1 flex h-5 shrink-0 items-center justify-between gap-3 text-xs text-base-600 dark:text-base-400"
 	>
 		{#if href}
-			<a {href} dir="auto" class="truncate hover:text-base-600 dark:hover:text-base-300">{title}</a>
+			<a
+				{href}
+				dir="auto"
+				class="truncate font-medium text-base-800 hover:text-base-1000 dark:text-base-200 dark:hover:text-base-0"
+				>{title}</a
+			>
 		{:else}
 			<span class="truncate">{title}</span>
 		{/if}

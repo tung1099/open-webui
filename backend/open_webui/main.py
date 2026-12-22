@@ -3165,7 +3165,7 @@ async def get_manifest_json():
         return {
             'name': app.state.WEBUI_NAME,
             'short_name': app.state.WEBUI_NAME,
-            'description': f'{app.state.WEBUI_NAME} is an open, extensible, user-friendly interface for AI that adapts to your workflow.',
+            'description': app.state.WEBUI_NAME,
             'start_url': '/',
             'display': 'standalone',
             'background_color': '#121212',

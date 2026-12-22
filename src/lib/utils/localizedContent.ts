@@ -181,35 +181,37 @@ export const resolveLocalizedPromptSuggestions = (
 	return (
 		fallback ?? [
 			{
-				title: [t('Help me study'), t('vocabulary for a college entrance exam')],
+				title: [t('Plan my day'), t('from my tasks and calendar')],
 				content: t(
-					"Help me study vocabulary: write a sentence for me to fill in the blank, and I'll try to pick the correct option."
+					'Help me plan today: ask me what I have to do, then put it in order with a time for each.'
 				)
 			},
 			{
-				title: [t('Give me ideas'), t("for what to do with my kids' art")],
+				title: [t('Review my code'), t('and point out what could break')],
 				content: t(
-					"What are 5 creative things I could do with my kids' art? I don't want to throw them away, but it's also so much clutter."
+					'Review the code I paste next. List real bugs first, then suggest simpler ways to write it.'
 				)
 			},
 			{
-				title: [t('Tell me a fun fact'), t('about the Roman Empire')],
-				content: t('Tell me a random fun fact about the Roman Empire')
-			},
-			{
-				title: [t('Show me a code snippet'), t("of a website's sticky header")],
-				content: t("Show me a code snippet of a website's sticky header in CSS and JavaScript.")
-			},
-			{
-				title: [t('Explain options trading'), t("if I'm familiar with buying and selling stocks")],
+				title: [t('Debug an error'), t('step by step')],
 				content: t(
-					"Explain options trading in simple terms if I'm familiar with buying and selling stocks."
+					'Help me debug an error. Ask me for the log and what I have tried, then suggest the most likely cause first.'
 				)
 			},
 			{
-				title: [t('Overcome procrastination'), t('give me tips')],
+				title: [t('Practise English'), t('with words I can use at work')],
 				content: t(
-					'Could you start by asking me about instances when I procrastinate the most and then give me some suggestions to overcome it?'
+					'Teach me 5 useful English words for work. Give an example for each, then quiz me one at a time.'
+				)
+			},
+			{
+				title: [t('Summarise a document'), t('into points and next steps')],
+				content: t('Summarise the document I attach into key points, decisions and next steps.')
+			},
+			{
+				title: [t('Learn something new'), t('in 10 minutes')],
+				content: t(
+					'Pick a topic with me and teach it in 10 minutes: the core idea, one example, and one exercise.'
 				)
 			}
 		]

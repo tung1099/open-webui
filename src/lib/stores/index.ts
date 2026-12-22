@@ -215,13 +215,27 @@ export const HOME_ACTIVITY = 'activity';
 export const isHomeOwn = (id: string) => [HOME_GREETING, HOME_COMPOSER, HOME_ACTIVITY].includes(id);
 /** As tall as what they hold, such as a message being typed, so only their width can be set. */
 export const fitsContent = (id: string) => [HOME_GREETING, HOME_COMPOSER].includes(id);
-export const homeWidgets = derived(settings, ($settings): HomeWidget[] => {
-	// Continue used to be a tile of its own; its folders are now the top of Activity.
-	const saved = ($settings?.homeWidgets ?? []).filter(({ id }) => id !== 'continue');
-	const unplaced = (...ids: string[]) =>
-		ids.filter((id) => !saved.some((widget) => widget.id === id)).map((id) => ({ id }));
-	return [...unplaced(HOME_GREETING, HOME_COMPOSER), ...saved, ...unplaced(HOME_ACTIVITY)];
-});
+/** What Home starts out with between the message box and Activity: the day's tasks and calendar. */
+const homeStartingWidgets = (tasks: boolean): HomeWidget[] =>
+	tasks
+		? [
+				{ id: 'tasks', w: 4, h: 2 },
+				{ id: 'calendar', w: 4, h: 2, month: false }
+			]
+		: [{ id: 'calendar', w: 8, h: 2 }];
+export const homeWidgets = derived(
+	[settings, canUseTasks],
+	([$settings, $canUseTasks]): HomeWidget[] => {
+		// Continue used to be a tile of its own; its folders are now the top of Activity.
+		const placed = $settings?.homeWidgets?.length
+			? $settings.homeWidgets
+			: homeStartingWidgets($canUseTasks);
+		const saved = placed.filter(({ id }) => id !== 'continue');
+		const unplaced = (...ids: string[]) =>
+			ids.filter((id) => !saved.some((widget) => widget.id === id)).map((id) => ({ id }));
+		return [...unplaced(HOME_GREETING, HOME_COMPOSER), ...saved, ...unplaced(HOME_ACTIVITY)];
+	}
+);
 /** A new widget goes after the ones already there, ahead of Activity below them. */
 export const withHomeWidget = (widgets: HomeWidget[], id: string): HomeWidget[] => {
 	const last = widgets.findLastIndex((widget) => widget.id !== HOME_ACTIVITY);

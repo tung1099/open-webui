@@ -1,8 +1,6 @@
 <script lang="ts">
 	import Fuse from 'fuse.js';
 	import { getContext } from 'svelte';
-	import { settings, WEBUI_NAME } from '$lib/stores';
-	import { WEBUI_VERSION } from '$lib/constants';
 
 	const i18n = getContext('i18n');
 
@@ -59,43 +57,33 @@
 	};
 
 	$: if (suggestionPrompts) {
-		sortedPrompts = [...(suggestionPrompts ?? [])].sort(() => Math.random() - 0.5);
+		sortedPrompts = [...(suggestionPrompts ?? [])];
 	}
 </script>
 
 <div class="mb-1 flex gap-1 text-xs font-normal items-center text-base-600 dark:text-base-400">
 	{#if filteredPrompts.length > 0}
 		<h3 id="suggestions-heading">{$i18n.t('Suggested')}</h3>
-	{:else}
-		<!-- Keine Vorschläge -->
-
-		<div
-			class="flex w-full {$settings?.landingPageMode === 'chat'
-				? ' -mt-1'
-				: 'text-center items-center justify-center'}  self-start text-base-600 dark:text-base-400"
-		>
-			<!-- LICENSE covers this Open WebUI footer identifier.
-			Do not alter, remove, obscure, or replace it except as LICENSE permits:
-			https://docs.openwebui.com/license. -->
-			{$WEBUI_NAME} ‧ v{WEBUI_VERSION}
-		</div>
 	{/if}
 </div>
 
-<div class="{fill ? 'min-h-0 flex-1' : 'h-36'} w-full">
+<!-- On Home the cards line up with the widgets above, past the list's own padding. -->
+<div class={fill ? '-mx-5 min-h-0 flex-1' : 'h-36 w-full'}>
 	{#if filteredPrompts.length > 0}
 		<div
 			role="list"
 			aria-labelledby="suggestions-heading"
 			class="{fill
-				? 'max-h-full'
+				? 'grid max-h-full grid-cols-1 gap-2 @lg:grid-cols-2'
 				: 'max-h-36'} overflow-auto scrollbar-none items-start {className}"
 		>
 			{#each filteredPrompts as prompt, idx (prompt.id || `${prompt.content}-${idx}`)}
 				<div role="listitem" class="contents">
 					<button
 						class="waterfall flex flex-col flex-1 shrink-0 w-full justify-between
-				       px-1 py-1.5 rounded-lg bg-transparent transition-colors
+				       transition-colors {fill
+							? 'min-h-13 rounded-2xl border border-base-100 px-4 py-2 hover:bg-base-50 dark:border-base-800 dark:hover:bg-base-850'
+							: 'rounded-lg bg-transparent px-1 py-1.5'}
 				       hover:text-base-950 dark:hover:text-base-0 group"
 						style="animation-delay: {idx * 45}ms"
 						on:click={() => onSelect({ type: 'prompt', data: prompt.content })}

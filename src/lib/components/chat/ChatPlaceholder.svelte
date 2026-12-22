@@ -58,7 +58,7 @@
 		$config?.license_metadata?.chat_placeholder_description ||
 		resolveLocalizedModelDescription(selectedModel, $i18n.language);
 	// Time-of-day greeting, unless the model (or license) gives the placeholder a description.
-	$: firstName = firstNameOf($user?.name);
+	$: firstName = firstNameOf($user?.name, $i18n.language);
 	$: showGreeting = !!firstName && !selectedModelDescription;
 	$: greeting = getGreeting((key, options) => $i18n.t(key, options), firstName);
 	// The model's own suggestions come first, then activity, then the default suggestions.

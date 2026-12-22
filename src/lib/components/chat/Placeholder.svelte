@@ -137,7 +137,7 @@
 		resolveLocalizedModelDescription(selectedModel, $i18n.language);
 
 	// Time-of-day greeting, unless the model (or license) gives the placeholder a description.
-	$: firstName = firstNameOf($user?.name);
+	$: firstName = firstNameOf($user?.name, $i18n.language);
 	$: showGreeting = !!firstName && !selectedModelDescription;
 	$: greeting = getGreeting((key, options) => $i18n.t(key, options), firstName);
 	// The model's own suggestions come first, then activity, then the default suggestions.
@@ -232,7 +232,10 @@
 	<div class="py-2 text-center text-3xl text-base-800 dark:text-base-100">
 		<div class="w-full flex flex-col justify-center items-center">
 			{#if showGreeting}
-				<h2 class="px-5 max-w-xl text-2xl line-clamp-1" in:fade={{ duration: 100 }}>
+				<h2
+					class="px-5 pb-3 max-w-xl text-3xl @sm:text-4xl leading-tight font-medium tracking-tight text-balance line-clamp-2"
+					in:fade={{ duration: 100 }}
+				>
 					{greeting}
 				</h2>
 			{:else}

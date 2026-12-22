@@ -60,7 +60,7 @@
 		</div>
 	{:else}
 		{#if page}
-			<p class="text-base-400 dark:text-base-500">{$i18n.t('No open tasks')}</p>
+			<p class="text-base-600 dark:text-base-400">{$i18n.t('No open tasks')}</p>
 		{/if}
 	{/each}
 </HomeTile>

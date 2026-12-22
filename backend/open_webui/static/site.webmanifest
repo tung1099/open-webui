@@ -1,6 +1,6 @@
 {
-  "name": "Open WebUI",
-  "short_name": "WebUI",
+  "name": "Trợ lý của tôi",
+  "short_name": "Trợ lý",
   "icons": [
     {
       "src": "/static/web-app-manifest-192x192.png",

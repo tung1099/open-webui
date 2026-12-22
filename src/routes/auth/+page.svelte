@@ -305,7 +305,7 @@
 				{:else}
 					<div class="my-auto flex flex-col justify-center items-center">
 						<div id="auth-login-card" class="my-auto w-full sm:max-w-xs">
-							{#if $config?.metadata?.auth_logo_position === 'center'}
+							{#if ($config?.metadata?.auth_logo_position ?? 'center') === 'center'}
 								<div class="flex justify-center mb-6">
 									<!-- LICENSE covers this Open WebUI sign-in logo.
 									Do not alter, remove, obscure, or replace it except as LICENSE permits:
@@ -314,13 +314,13 @@
 										id="logo"
 										crossorigin="anonymous"
 										src="{WEBUI_BASE_URL}/static/favicon.png"
-										class="size-24 rounded-full"
+										class="size-16 rounded-full"
 										alt="{$WEBUI_NAME} logo"
 									/>
 								</div>
 							{/if}
 							{#if viettelLogin && phoneLogin}
-								<p class="mb-1.5 text-[0.6875rem] font-medium text-base-500 dark:text-base-500">
+								<p class="mb-8 text-center text-2xl font-medium tracking-tight text-balance">
 									{$WEBUI_NAME}
 								</p>
 								<PhoneOtpLogin onSession={(session) => setSessionUser(session)} />
@@ -706,12 +706,8 @@
 			</div>
 		</div>
 
-		{#if !$config?.metadata?.auth_logo_position || $config?.metadata?.auth_logo_position === 'top-right'}
-			<div
-				class="fixed top-0 m-10 z-50"
-				class:start-0={!$config?.metadata?.auth_logo_position}
-				class:end-0={$config?.metadata?.auth_logo_position === 'top-right'}
-			>
+		{#if $config?.metadata?.auth_logo_position === 'top-right'}
+			<div class="fixed top-0 end-0 m-10 z-50">
 				<div class="flex space-x-2">
 					<div class=" self-center">
 						<!-- LICENSE covers this Open WebUI sign-in logo.

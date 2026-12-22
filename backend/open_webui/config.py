@@ -2178,7 +2178,7 @@ ENABLE_CHANNELS = os.getenv('ENABLE_CHANNELS', 'False').lower() == 'true'
 
 ENABLE_TEAMS = os.getenv('ENABLE_TEAMS', 'False').lower() == 'true'
 
-ENABLE_TASKS = os.getenv('ENABLE_TASKS', 'False').lower() == 'true'
+ENABLE_TASKS = os.getenv('ENABLE_TASKS', 'True').lower() == 'true'
 
 ENABLE_CANVAS = os.getenv('ENABLE_CANVAS', 'True').lower() == 'true'
 

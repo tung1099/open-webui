@@ -7,7 +7,8 @@
 #
 # Đổi được bằng biến môi trường: IMAGE, NAME, VOLUME, BIND, VIETTEL_AI_BASE_URL,
 # SKILLHUB_URL (kho skill cho mục Skill Hub, mặc định là kho công khai của iFlytek; đặt rỗng để tắt),
-# SKILLHUB_TOKEN (nếu kho cần đăng nhập).
+# SKILLHUB_TOKEN (nếu kho cần đăng nhập),
+# LANGSMITH_API_KEY (ghi nội dung chat sang LangSmith; đặt rỗng để tắt) và các biến LANGSMITH_* khác trong .env.example.
 set -euo pipefail
 
 IMAGE="${IMAGE:-ghcr.io/tung1099/open-webui:feat-viettel-otp-gateway-login}"
@@ -83,6 +84,13 @@ if [ -z "${SKILLHUB_URL+set}" ]; then
 fi
 export SKILLHUB_URL
 export SKILLHUB_TOKEN="${SKILLHUB_TOKEN-$(env_of SKILLHUB_TOKEN)}"
+langsmith_env=()
+for var in LANGSMITH_{API_KEY,PROJECT,ENDPOINT,WORKSPACE_ID,TRACING,HIDE_INPUTS,HIDE_OUTPUTS}; do
+	[ -n "${!var+set}" ] || printf -v "$var" '%s' "$(env_of "$var")"
+	[ -n "${!var}" ] || continue
+	export "${var?}"
+	langsmith_env+=(-e "$var")
+done
 
 echo "→ Thay container bằng bản $build"
 replacing=true
@@ -103,6 +111,7 @@ docker run -d --name "$NAME" --restart always \
 	-e VIETTEL_AI_BASE_URL="$VIETTEL_AI_BASE_URL" \
 	-e WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key \
 	-e SKILLHUB_URL -e SKILLHUB_TOKEN \
+	${langsmith_env[@]+"${langsmith_env[@]}"} \
 	"$IMAGE" >/dev/null
 
 echo '→ Đợi app khởi động'

@@ -37,6 +37,7 @@ from open_webui.env import (
     ENABLE_CHAT_RESPONSE_BASE64_IMAGE_URL_CONVERSION,
     ENABLE_CHAT_RESPONSE_STREAM_INPLACE_APPEND,
     ENABLE_FUNCTIONS,
+    ENABLE_LANGSMITH,
     ENABLE_QUERIES_CACHE,
     ENABLE_REALTIME_CHAT_SAVE,
     ENABLE_RESPONSES_API_STATEFUL,
@@ -112,6 +113,7 @@ from open_webui.utils.filter import (
 )
 from open_webui.utils.images.connections import get_requested_image_model
 from open_webui.utils.json_codec import JSONCodec
+from open_webui.utils.langsmith import log_chat_turn
 from open_webui.utils.mcp.apps import MCPAppResult
 from open_webui.utils.memory import (
     add_memory_context,
@@ -4380,7 +4382,8 @@ async def outlet_filter_handler(ctx):
         has_pipeline_outlet_filters = bool(
             (isinstance(model, dict) and 'pipeline' in model) or get_sorted_filters(model_id, models)
         )
-        if not filter_functions and not has_pipeline_outlet_filters:
+        has_outlet_filters = bool(filter_functions) or has_pipeline_outlet_filters
+        if not has_outlet_filters and not ENABLE_LANGSMITH:
             return
 
         messages_map = None
@@ -4469,6 +4472,12 @@ async def outlet_filter_handler(ctx):
             )
         else:
             outlet_result = outlet_data
+
+        # Logged after the filters, so what they redact is not sent.
+        if outlet_result:
+            await log_chat_turn(outlet_result, metadata)
+        if not has_outlet_filters:
+            return
 
         if outlet_result and outlet_result.get('messages'):
             if not is_unsaved_chat and messages_map:
@@ -7204,7 +7213,7 @@ async def streaming_chat_response_handler(response, ctx):
                 message = {}
                 outlet_task = None
                 filter_context = FilterContext()
-                outlet_enabled = ENABLE_API_OUTLET_FILTERS and bool(filter_functions)
+                outlet_enabled = ENABLE_API_OUTLET_FILTERS and (bool(filter_functions) or ENABLE_LANGSMITH)
                 if ENABLE_API_OUTLET_FILTERS and not outlet_enabled:
                     try:
                         outlet_enabled = bool(

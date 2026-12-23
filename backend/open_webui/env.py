@@ -959,6 +959,11 @@ SKILLHUB_URL = os.getenv('SKILLHUB_URL', '').strip().rstrip('/')
 # Only needed for skills that are not public. It is used for everyone who can open Skill Hub.
 SKILLHUB_TOKEN = os.getenv('SKILLHUB_TOKEN', '').strip()
 
+# Logs each finished chat turn to LangSmith, content included. Setting the key turns it on.
+LANGSMITH_API_KEY = os.getenv('LANGSMITH_API_KEY', '').strip()
+ENABLE_LANGSMITH = bool(LANGSMITH_API_KEY) and os.getenv('LANGSMITH_TRACING', 'true').strip().lower() != 'false'
+LANGSMITH_PROJECT = os.getenv('LANGSMITH_PROJECT', '').strip() or 'open-webui'
+
 VIETTEL_DEFAULT_BASE_URL = 'https://agent.viettelai.vn/v1'
 
 # `off` keeps the stock login. `otp-gateway` signs users in with phone + OTP through the gateway.

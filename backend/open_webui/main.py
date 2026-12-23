@@ -582,6 +582,9 @@ async def lifespan(app: FastAPI):
     yield
 
     await publish_event(request, EVENTS.SYSTEM_SHUTDOWN_STARTED, source='system')
+    from open_webui.utils.langsmith import flush as flush_langsmith
+
+    await flush_langsmith()
     await app_connections.close()
 
     # Shutdown: clean up shared resources
@@ -1297,6 +1300,7 @@ async def chat_completion(
         )
         approval_resume = getattr(request.state, 'tool_approval_resume', None)
         metadata = {
+            'started_at': time.time(),
             'model_id': model_id,
             'tool_approval_resume': approval_resume[2]
             if approval_resume and approval_resume[:2] == (chat_id, form_data.get('assistant_message_id'))

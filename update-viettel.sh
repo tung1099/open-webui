@@ -9,7 +9,21 @@
 # SKILLHUB_URL (kho skill cho mục Skill Hub, mặc định là kho công khai của iFlytek; đặt rỗng để tắt),
 # SKILLHUB_TOKEN (nếu kho cần đăng nhập),
 # LANGSMITH_API_KEY (ghi nội dung chat sang LangSmith; đặt rỗng để tắt) và các biến LANGSMITH_* khác trong .env.example.
+# Có thể ghi sẵn các biến này vào file .env.viettel cạnh script. Đổi giá trị thì chạy lại với --force.
 set -euo pipefail
+
+# Giá trị riêng của máy này, mỗi dòng một TÊN=giá trị. Git bỏ qua file này nên có thể để key ở đây.
+# Biến đặt sẵn trong terminal được ưu tiên hơn.
+ENV_FILE="$(dirname "$0")/.env.viettel"
+if [ -f "$ENV_FILE" ]; then
+	while IFS= read -r line || [ -n "$line" ]; do
+		key="${line%%=*}" value="${line#*=}"
+		if [[ "$line" =~ ^[A-Z][A-Z0-9_]*= ]] && [ -z "${!key+set}" ]; then
+			case "$value" in \'*\' | \"*\") value="${value:1:${#value}-2}" ;; esac
+			export "$key=$value"
+		fi
+	done <"$ENV_FILE"
+fi
 
 IMAGE="${IMAGE:-ghcr.io/tung1099/open-webui:feat-viettel-otp-gateway-login}"
 NAME="${NAME:-open-webui-viettel}"

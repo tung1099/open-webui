@@ -10,6 +10,15 @@ SKILL_ID_RE = r'(?:[a-z0-9_-]+|terminal:[^|>\s]+)'
 SKILL_MENTION_RE = re.compile(rf'<(?:\$({SKILL_ID_RE})(?:\|[^>]*)?|/({SKILL_ID_RE})\|[^>]*)>')
 
 
+# Sent with the list of skills. Without it, a model can skip a skill for a task it already knows how to do.
+SKILL_USE_PROMPT = (
+    'Before starting a task, compare the request, in whatever language, with the skill descriptions below. '
+    'If a skill matches, call view_skill with its id first and follow its instructions, '
+    'even if you could do the task without it. '
+    'Do not load skills that do not match, or that you have already loaded in this chat.'
+)
+
+
 def _get_text_parts(message: dict) -> list[str]:
     """Return all text segments from a message's content."""
     content = message.get('content')

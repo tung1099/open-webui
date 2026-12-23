@@ -164,6 +164,7 @@ from open_webui.utils.response import (
 from open_webui.utils.router_models import resolve_router_model
 from open_webui.utils.sanitize import sanitize_code
 from open_webui.utils.skills import (
+    SKILL_USE_PROMPT,
     apply_skills_create_prompt,
     extract_skill_ids_from_messages,
     has_prior_user_message,
@@ -3036,7 +3037,9 @@ async def process_chat_payload(request, form_data, user, metadata, model):
 
         if skill_tools_enabled and skill_manifest:
             if not metadata.get('assistant_message_id'):
-                manifests['list_available_skills'] = f'<available_skills>\n{skill_manifest}</available_skills>'
+                manifests['list_available_skills'] = (
+                    f'{SKILL_USE_PROMPT}\n\n<available_skills>\n{skill_manifest}</available_skills>'
+                )
         elif skill_manifest:
             form_data['messages'] = add_or_update_system_message(
                 f'<available_skills>\n{skill_manifest}</available_skills>',

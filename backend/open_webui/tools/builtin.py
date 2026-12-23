@@ -3998,7 +3998,8 @@ async def view_skill(
     __metadata__: dict = None,
     __event_call__: callable = None,
 ) -> str:
-    """Read skill instructions and file list. Large skills return an opening preview and next_offset.
+    """Read skill instructions and file list. Call this before starting a task that matches a skill description.
+    Large skills return an opening preview and next_offset.
 
     :param id: Skill ID from the available skills manifest.
     """

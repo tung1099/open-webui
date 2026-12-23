@@ -30,6 +30,7 @@ from open_webui.utils.filter import (
     process_filter_functions,
 )
 from open_webui.utils.json_codec import JSONCodec
+from open_webui.utils.langsmith import trace_model_call
 from open_webui.utils.models import check_model_access, get_all_models, add_tether_model
 from open_webui.utils.payload import apply_system_prompt_to_body, convert_chat_completions_payload_to_ollama
 from open_webui.utils.response import (
@@ -259,7 +260,9 @@ async def generate_chat_completion(
     model_id = form_data.get('model')
     task = (form_data.get('metadata') or {}).get('task')
 
-    response = await dispatch_chat_completion(request, form_data, user, bypass_filter, bypass_system_prompt)
+    response = await trace_model_call(
+        form_data, dispatch_chat_completion(request, form_data, user, bypass_filter, bypass_system_prompt)
+    )
 
     # Task calls never reach the chat response handler, which logs chat replies.
     if task and isinstance(response, dict):

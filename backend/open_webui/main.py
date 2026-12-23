@@ -276,6 +276,7 @@ from open_webui.utils.headers import get_headers_and_cookies
 from open_webui.utils.images.connections import migrate_legacy_image_config
 from open_webui.utils.json_codec import JSONCodec
 from open_webui.utils.json_response import apply_jiter_request_json
+from open_webui.utils.langsmith import flush as flush_langsmith, trace_turn
 from open_webui.utils.logger import start_logger
 from open_webui.utils.middleware import (
     background_tasks_handler,
@@ -582,8 +583,6 @@ async def lifespan(app: FastAPI):
     yield
 
     await publish_event(request, EVENTS.SYSTEM_SHUTDOWN_STARTED, source='system')
-    from open_webui.utils.langsmith import flush as flush_langsmith
-
     await flush_langsmith()
     await app_connections.close()
 
@@ -1702,6 +1701,7 @@ async def chat_completion(
                 if agent_model:
                     message['modelName'] = agent_model['name']
 
+    @trace_turn
     async def process_chat(request, form_data, user, metadata, model, tasks=None):
         error_detail = None
         try:

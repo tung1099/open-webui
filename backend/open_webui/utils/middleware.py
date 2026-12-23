@@ -113,7 +113,7 @@ from open_webui.utils.filter import (
 )
 from open_webui.utils.images.connections import get_requested_image_model
 from open_webui.utils.json_codec import JSONCodec
-from open_webui.utils.langsmith import log_chat_turn
+from open_webui.utils.langsmith import current_steps, log_chat_turn, trace_retrieval, trace_tool_call
 from open_webui.utils.mcp.apps import MCPAppResult
 from open_webui.utils.memory import (
     add_memory_context,
@@ -1483,6 +1483,10 @@ async def chat_completion_tools_handler(
     return body, {'sources': sources}
 
 
+@trace_retrieval(
+    'web_search',
+    lambda form_data: [file for file in form_data.get('files') or [] if file.get('type') == 'web_search'],
+)
 async def chat_web_search_handler(request: Request, form_data: dict, extra_params: dict, user):
     event_emitter = extra_params['__event_emitter__']
     await event_emitter(
@@ -1966,6 +1970,7 @@ async def chat_image_generation_handler(request: Request, form_data: dict, extra
     return form_data
 
 
+@trace_retrieval('document_lookup', lambda result: result[1].get('sources') or None)
 async def chat_completion_files_handler(
     request: Request, body: dict, extra_params: dict, user: UserModel
 ) -> tuple[dict, dict[str, list]]:
@@ -3605,9 +3610,11 @@ async def build_chat_response_context(request, form_data, user, model, metadata,
         'event_emitter': event_emitter,
         'event_caller': event_caller,
         'assistant_message': copy.deepcopy(assistant_message),
+        'langsmith_steps': current_steps(),
     }
 
 
+@trace_tool_call
 async def execute_tool_call(form_data, metadata, event_caller, tool_call, history=None):
     """Execute a resolved call; resumed approvals use the same validation and loop policy."""
     name = tool_call.get('name', '')
@@ -4473,9 +4480,9 @@ async def outlet_filter_handler(ctx):
         else:
             outlet_result = outlet_data
 
-        # Logged after the filters, so what they redact is not sent.
+        # Logged as the filters left it. The steps still hold what the model and tools returned.
         if outlet_result:
-            await log_chat_turn(outlet_result, metadata)
+            await log_chat_turn(outlet_result, metadata, ctx.get('langsmith_steps'))
         if not has_outlet_filters:
             return
 

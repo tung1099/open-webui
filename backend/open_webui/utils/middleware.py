@@ -1703,12 +1703,14 @@ def add_file_context(messages: list) -> list:
     Replay attachment references beside their original user messages for native tools.
     """
 
+    # Only what could end the attribute or the tag. Models copy paths as they are written here, so escaping
+    # & or ' as well would send them to a file that does not exist.
+    escapes = str.maketrans({'"': '&quot;', '<': '&lt;', '>': '&gt;'})
+
     def format_file_tag(file):
         attrs = {'type': file.get('type', 'file'), 'id': file.get('id') or file.get('url')}
         attrs.update({key: file[key] for key in ('url', 'path', 'content_type', 'name') if file.get(key)})
-        return (
-            '<file ' + ' '.join(f'{key}="{html.escape(str(value), quote=True)}"' for key, value in attrs.items()) + '/>'
-        )
+        return '<file ' + ' '.join(f'{key}="{str(value).translate(escapes)}"' for key, value in attrs.items()) + '/>'
 
     for message in messages:
         if message.get('role') != 'user':

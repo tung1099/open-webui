@@ -8,7 +8,16 @@
 	import { getSkills } from '$lib/apis/skills';
 	import { updateUserSettings } from '$lib/apis/users';
 	import { generateOpenAIChatCompletion } from '$lib/apis/openai';
-	import { execute, type Workflow, type Block, type Step } from './workflow';
+	import History from './History.svelte';
+	import {
+		localModel,
+		localSkill,
+		type Turn,
+		execute,
+		type Workflow,
+		type Block,
+		type Step
+	} from './workflow';
 	import { toast } from 'svelte-sonner';
 	import { v4 as uuid } from 'uuid';
 
@@ -18,17 +27,84 @@
 		name = '',
 		selected = '',
 		input = '',
-		result = '',
 		busy = false;
 	let skills: { id: string; name: string }[] = [];
-	let log: string[] = [];
-	let history: { name: string; time: string; ok: boolean }[] = [];
+	let history: Turn[] = [];
+	let thread = uuid();
+	let traceOpen = false;
+	let chosen = '';
+	$: threads = history.filter((t, i) => history.findIndex((x) => x.thread === t.thread) === i);
+	let remember = true;
+	let storageKey = '';
+	let status = '';
+	$: conversation = history.filter((t) => t.thread === thread && t.flowId === id);
+	$: demo = id === 'demo-revenue';
+	function demoFlow() {
+		const steps: Step[] = [
+			{ kind: 'input', label: 'Câu hỏi' },
+			{ kind: 'tool', label: 'Tra cứu doanh thu' },
+			{ kind: 'skill', label: 'Tính tăng trưởng', skill: localSkill },
+			{
+				kind: 'ai',
+				label: 'Viết báo cáo',
+				model: localModel,
+				prompt:
+					'Báo cáo doanh thu theo tháng, so sánh với tháng trước bằng số tiền và phần trăm. Chỉ dùng dữ liệu mẫu được cung cấp.'
+			},
+			{ kind: 'output', label: 'Trả lời' }
+		];
+		const list = steps.map((step, i) => block(step, i * 200));
+		return {
+			id: 'demo-revenue',
+			name: 'Demo · Doanh thu',
+			nodes: list,
+			edges: list.slice(1).map((n, i) => link(list[i], n))
+		};
+	}
+	function resume(t: Turn) {
+		const f =
+			flows.find((f) => f.id === t.flowId) ??
+			(t.flowId === 'demo-revenue' ? demoFlow() : undefined);
+		if (!f) return toast.error('Agent chưa lưu hoặc đã bị xóa.');
+		open(f);
+		remember = !t.privateRun;
+		thread = t.thread;
+		input = '';
+		traceOpen = true;
+	}
+	function persist() {
+		if (!storageKey || !remember) return;
+		try {
+			localStorage.setItem(storageKey, JSON.stringify(history.filter((t) => !t.privateRun)));
+		} catch {
+			toast.error('Không thể lưu lịch sử vào trình duyệt.');
+		}
+	}
+	function clearHistory() {
+		if (!confirm('Xóa toàn bộ hội thoại và trace của tài khoản này trên trình duyệt?')) return;
+		history = [];
+		chosen = '';
+		thread = uuid();
+		try {
+			if (storageKey) localStorage.removeItem(storageKey);
+		} catch {
+			toast.error('Không xóa được dữ liệu trên thiết bị.');
+		}
+	}
 	let tab = 'Agent của tôi';
 	const templates = ['Tóm tắt tài liệu', 'Soạn email', 'Phân tích báo cáo'];
 	$: allowed = $user?.role === 'admin' || $user?.permissions?.workspace?.skills;
 	$: flows = $settings.agentWorkflows ?? [];
 	$: index = $nodes.findIndex((n) => n.id === selected);
 	onMount(() => {
+		if (allowed && $user?.id) {
+			storageKey = 'agent-history:v1:' + $user.id;
+			try {
+				history = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+			} catch {
+				toast.error('Không đọc được lịch sử.');
+			}
+		}
 		if (allowed)
 			getSkills(getAccessToken())
 				.then(
@@ -37,9 +113,13 @@
 				.catch(() => toast.error('Không tải được kỹ năng.'));
 	});
 	function block(data: Step, x: number): Block {
-		const color = { input: '#059669', ai: '#7c3aed', skill: '#d97706', output: '#0284c7' }[
-			data.kind
-		];
+		const color = {
+			tool: '#0d9488',
+			input: '#059669',
+			ai: '#7c3aed',
+			skill: '#d97706',
+			output: '#0284c7'
+		}[data.kind];
 		return {
 			id: uuid(),
 			sourcePosition: Position.Right,
@@ -68,8 +148,10 @@
 		$nodes = flow ? structuredClone(flow.nodes) : [a, b, c];
 		$edges = flow ? structuredClone(flow.edges) : [link(a, b), link(b, c)];
 		selected = $nodes.find((n) => n.data.kind === 'ai')?.id ?? '';
-		input = result = '';
-		log = [];
+		input = id === 'demo-revenue' ? 'Doanh thu tháng 5 tăng bao nhiêu?' : '';
+		thread = uuid();
+		traceOpen = id === 'demo-revenue';
+		status = '';
 	}
 	function insert(data: Step) {
 		const target =
@@ -135,26 +217,45 @@
 	}
 	async function run() {
 		if (!input.trim() || busy) return;
+		const turn: Turn = {
+			privateRun: !remember,
+			id: uuid(),
+			flowId: id,
+			thread,
+			name,
+			start: Date.now(),
+			ms: 0,
+			input: input.trim(),
+			answer: '',
+			trace: []
+		};
 		busy = true;
-		result = '';
-		log = [];
-		let ok = false;
+		traceOpen = true;
+		input = '';
+		status = 'Đang chạy…';
 		try {
-			result = await execute(
+			turn.answer = await execute(
 				snapshot(),
-				input,
+				turn.input,
 				async (body) => {
 					const response = await generateOpenAIChatCompletion(getAccessToken(), body);
-					return response?.choices?.[0]?.message?.content;
+					const message = response?.choices?.[0]?.message;
+					return { content: message?.content, tool_calls: message?.tool_calls };
 				},
-				(label) => (log = [...log, label])
+				(event) => {
+					turn.trace.push(event);
+					status = turn.trace.map((t) => t.label).join(' → ');
+				},
+				[...conversation].reverse()
 			);
-			ok = true;
 		} catch (e) {
-			result = String(e);
+			turn.error = String(e);
 		} finally {
-			history = [{ name, time: new Date().toLocaleString('vi-VN'), ok }, ...history].slice(0, 50);
+			turn.ms = Date.now() - turn.start;
+			history = [turn, ...history].slice(0, 40);
+			persist();
 			busy = false;
+			status = '';
 		}
 	}
 </script>
@@ -170,15 +271,40 @@
 				<h1 class="flex-1 text-2xl font-semibold">Agent Workspace</h1>
 				<button class="primary" on:click={() => open()}>＋ Tạo Agent</button>
 			</header>
+			<button
+				class="my-3 w-full bg-violet-500/10 text-left"
+				on:click={() => open(flows.find((f) => f.id === 'demo-revenue') ?? demoFlow())}
+				><strong>Demo · Doanh thu →</strong>
+				<p>Tra cứu số liệu mẫu · Tính tăng trưởng · Viết báo cáo · Xem trace</p></button
+			>
 			<nav class="my-6 flex gap-2 border-b dark:border-base-700">
-				{#each ['Agent của tôi', 'Mẫu có sẵn', 'Lịch sử phiên'] as t}
+				{#each ['Agent của tôi', 'Mẫu có sẵn', 'Lịch sử hội thoại'] as t}
 					<button class:active={tab === t} on:click={() => (tab = t)}>{t}</button>
 				{/each}
 			</nav>
-			{#if tab === 'Lịch sử phiên'}
-				{#each history as row}<header class="py-3">
-						<strong class="flex-1">{row.name}</strong>{row.time} · {row.ok ? 'Thành công' : 'Lỗi'}
-					</header>{:else}Chưa có lần chạy nào trong phiên này.{/each}
+			{#if tab === 'Lịch sử hội thoại'}
+				<div class="mb-4 flex items-center justify-between">
+					<small>40 lượt gần nhất trên trình duyệt này · Mới nhất trước</small><button
+						on:click={clearHistory}>Xóa lịch sử</button
+					>
+				</div>
+				{#if chosen}
+					<button class="mb-3" on:click={() => (chosen = '')}>← Tất cả hội thoại</button>
+					<History turns={history.filter((t) => t.thread === chosen)} {resume} />
+				{:else}
+					{#each threads as t}
+						<article class="mb-3">
+							<button class="w-full text-left" on:click={() => (chosen = t.thread)}
+								><strong
+									>{t.name} · {history.filter((x) => x.thread === t.thread).length} lượt</strong
+								>
+								<p class="truncate">{t.input}</p>
+								<small>{new Date(t.start).toLocaleString('vi-VN')} · Xem hội thoại và trace →</small
+								></button
+							>
+						</article>
+					{:else}Chưa có hội thoại.{/each}
+				{/if}
 			{:else}
 				{#if tab === 'Agent của tôi' && !flows.length}<p class="mb-5 text-base-500">
 						Tạo Agent đầu tiên hoặc bắt đầu từ một mẫu bên dưới.
@@ -221,6 +347,9 @@
 					if (confirm('Về danh sách? Các thay đổi chưa lưu sẽ bị mất.')) id = '';
 				}}>← Danh sách</button
 			>
+			<button class:active={traceOpen} on:click={() => (traceOpen = !traceOpen)}
+				>{traceOpen ? 'Cấu hình' : 'Hội thoại & trace'}</button
+			>
 			<input aria-label="Tên Agent" class="min-w-24 flex-1 font-semibold" bind:value={name} />
 			<button
 				class="primary"
@@ -247,51 +376,106 @@
 					</SvelteFlow>
 				{/key}
 			</div>
-			<aside class="flex w-full shrink-0 flex-col gap-3 overflow-y-auto p-4 md:w-72">
-				<strong>Thêm bước</strong>
-				<button class="active" on:click={() => insert(ai())}>＋ AI Agent</button>
-				<select
-					aria-label="Thêm kỹ năng"
-					on:change={(e) => {
-						const s = skills.find((x) => x.id === e.currentTarget.value);
-						if (s) insert({ kind: 'skill', label: s.name, skill: s.id });
-						e.currentTarget.value = '';
-					}}
-				>
-					<option value="">＋ Kỹ năng đã nhập ({skills.length})</option>
-					{#each skills as s}<option value={s.id}>{s.name}</option>{/each}</select
-				>
-				<small
-					>Chọn bước AI trước khi thêm kỹ năng. Kéo từ cổng ra đến cổng vào để nối. Nhấn đường nối
-					để gỡ.</small
-				>
-				{#if index >= 0}
-					<strong>{$nodes[index].data.label}</strong>
-					{#if $nodes[index].data.kind === 'ai'}
-						<select aria-label="Model" bind:value={$nodes[index].data.model}>
-							<option value={undefined}>Chọn model</option>
-							{#each $models ?? [] as m}<option value={m.id}>{m.name || m.id}</option
-								>{/each}</select
+			<aside class="flex w-full shrink-0 flex-col gap-3 overflow-y-auto p-4" class:wide={traceOpen}>
+				{#if !traceOpen}
+					{#if !demo}
+						<strong>Thêm bước</strong>
+						<button class="active" on:click={() => insert(ai())}>＋ AI Agent</button>
+						<select
+							aria-label="Thêm kỹ năng"
+							on:change={(e) => {
+								const s = skills.find((x) => x.id === e.currentTarget.value);
+								if (s) insert({ kind: 'skill', label: s.name, skill: s.id });
+								e.currentTarget.value = '';
+							}}
 						>
-						<textarea rows="3" placeholder="Chỉ dẫn cho AI" bind:value={$nodes[index].data.prompt}
-						></textarea>
+							<option value="">＋ Kỹ năng đã nhập ({skills.length})</option>
+							{#each skills as s}<option value={s.id}>{s.name}</option>{/each}</select
+						>
+						<small
+							>Chọn bước AI trước khi thêm kỹ năng. Kéo từ cổng ra đến cổng vào để nối. Nhấn đường
+							nối để gỡ.</small
+						>
 					{/if}
-					{#if ['ai', 'skill'].includes($nodes[index].data.kind)}<button
-							class="text-red-500"
-							on:click={remove}>Xóa bước</button
-						>{/if}
+					{#if index >= 0}
+						<strong>{$nodes[index].data.label}</strong>
+						{#if $nodes[index].data.kind === 'ai'}
+							<select aria-label="Model" bind:value={$nodes[index].data.model}>
+								<option value={undefined}>Chọn model</option>
+								{#if demo}<option value={localModel}>Mẫu cục bộ · Không gọi AI</option>{/if}
+								{#each $models ?? [] as m}<option value={m.id}>{m.name || m.id}</option
+									>{/each}</select
+							>
+							<textarea
+								disabled={$nodes[index].data.model === localModel}
+								rows="3"
+								placeholder="Chỉ dẫn cho AI"
+								bind:value={$nodes[index].data.prompt}
+							></textarea>
+						{/if}
+						{#if !demo && ['ai', 'skill'].includes($nodes[index].data.kind)}<button
+								class="text-red-500"
+								on:click={remove}>Xóa bước</button
+							>{/if}
+					{/if}
 				{/if}
-				<strong>Chạy thử</strong>
-				<textarea rows="3" placeholder="Nhập nội dung thử nghiệm" bind:value={input}></textarea>
+				{#if demo}<small
+						>Dữ liệu mẫu tháng 2–6 · {$nodes.find((n) => n.data.kind === 'ai')?.data.model ===
+						localModel
+							? 'Mẫu cục bộ, không gọi AI.'
+							: 'Gửi nội dung đến model đã chọn.'}</small
+					>{/if}
+				<header>
+					<strong class="flex-1">Hội thoại</strong><button
+						disabled={busy}
+						on:click={() => {
+							thread = uuid();
+							input = '';
+						}}>＋ Cuộc mới</button
+					>
+				</header>
+				{#if demo}<button
+						class="active"
+						disabled={busy}
+						on:click={() =>
+							(input = conversation.length
+								? 'Còn tháng trước?'
+								: 'Doanh thu tháng 5 tăng bao nhiêu?')}
+						>{conversation.length
+							? 'Còn tháng trước?'
+							: 'Doanh thu tháng 5 tăng bao nhiêu?'}</button
+					>{/if}
+				<textarea disabled={busy} rows="2" placeholder="Nhập nội dung thử nghiệm" bind:value={input}
+				></textarea>
+				<label class="text-xs"
+					><input
+						type="checkbox"
+						disabled={busy || conversation.length > 0}
+						bind:checked={remember}
+					/> Lưu hội thoại và trace trên trình duyệt này (chọn trước lượt đầu)</label
+				>
+				<small>Model nhận tối đa 5 lượt trước. Tránh nhập thông tin bí mật.</small>
 				<button class="primary" disabled={busy || !input.trim()} on:click={run}>▶ Chạy thử</button>
-				<small>{log.join(' → ')}</small>
-				<div class="whitespace-pre-wrap break-words" aria-live="polite">{result}</div>
+				{#if status}<small aria-live="polite">{status}</small>{/if}
+				{#if traceOpen}<History turns={conversation} />{/if}
 			</aside>
 		</div>
 	{/if}
 </section>
 
 <style>
+	@media (min-width: 768px) {
+		aside {
+			width: 300px;
+		}
+		aside.wide {
+			width: min(44%, 510px);
+		}
+	}
+	aside :global(article) {
+		min-width: 0;
+	}
+
 	header {
 		display: flex;
 		gap: 10px;

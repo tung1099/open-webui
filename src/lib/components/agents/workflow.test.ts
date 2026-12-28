@@ -42,3 +42,34 @@ test('rejects disconnected, cyclic, branching and unused skill paths', () => {
 	expect(() => plan(flow)).toThrow();
 	expect(() => plan(chain('input', 'ai', 'skill', 'output'))).toThrow();
 });
+import { localSkill, localModel, type Trace, type Turn } from './workflow';
+test('local report follows month context, records actual values and requires no LLM', async () => {
+	const flow = chain('input', 'tool', 'skill', 'ai', 'output');
+	flow.nodes[2].data.skill = localSkill;
+	flow.nodes[3].data.model = localModel;
+	const trace: Trace[] = [];
+	const fail = async () => {
+		throw Error('unexpected request');
+	};
+	const answer = await execute(flow, 'tháng 5', fail, (t) => trace.push(t));
+	expect(answer).toContain('25%');
+	expect(trace.map((t) => t.kind)).toEqual(['input', 'tool', 'skill', 'ai', 'output']);
+	expect(trace[2].output).toMatchObject({ delta: 27 });
+	const prior = { input: 'tháng 5', answer, trace } as Turn;
+	expect(await execute(flow, 'Còn tháng trước?', fail, () => {}, [prior])).toContain('giảm 12');
+	await expect(execute(flow, 'tháng 9', fail, (t) => trace.push(t))).rejects.toThrow();
+	expect(trace.at(-1)?.error).toContain('Dữ liệu mẫu');
+});
+test('retains requested tool calls on failure without claiming execution', async () => {
+	const trace: Trace[] = [];
+	const calls = [{ function: { name: 'search', arguments: '{}' } }];
+	await expect(
+		execute(
+			chain('input', 'ai', 'output'),
+			'a',
+			async () => ({ tool_calls: calls }),
+			(t) => trace.push(t)
+		)
+	).rejects.toThrow();
+	expect(trace.at(-1)?.output).toEqual({ tool_calls: calls });
+});

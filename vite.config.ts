@@ -67,6 +67,8 @@ export default defineConfig({
 		esbuildOptions: { target: 'es2022' }
 	},
 	server: {
+		// backend/.venv alone can exceed the Linux inotify limit and stop the dev server with ENOSPC.
+		watch: { ignored: ['**/backend/**', '**/build/**'] },
 		proxy: {
 			'/api': {
 				target: backendTarget,

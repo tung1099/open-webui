@@ -540,6 +540,7 @@ type Settings = {
 	renderMarkdownInAssistantMessages?: boolean;
 	recentEmojis?: string[];
 	pinnedMenuItems?: string[];
+	agentWorkflows?: import('$lib/components/agents/workflow').Workflow[];
 	/** Ids of everything pinned to the sidebar, in display order. */
 	pinnedOrder?: string[];
 	/** The pinned notes' order from before pinnedOrder, read until that is saved. */

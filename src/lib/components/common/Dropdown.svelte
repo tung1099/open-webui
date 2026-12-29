@@ -59,7 +59,8 @@
 
 	/** Svelte action: moves the node to document.body and keeps it positioned as it resizes */
 	function portal(node: HTMLElement) {
-		document.body.appendChild(node);
+		// A modal dialog covers the body, so a menu opened inside one stays in it.
+		(triggerEl?.closest('dialog[open]') ?? document.body).appendChild(node);
 
 		// Track scrollHeight as content grows; max-height clamping must not trigger a reposition loop.
 		const resizeObserver = new ResizeObserver(() => {

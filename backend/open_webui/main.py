@@ -207,6 +207,7 @@ from open_webui.routers import (
     utils,
     videos,
     viettel_auth,
+    workflows,
 )
 from open_webui.routers.retrieval import (
     get_app_embedding_function,
@@ -862,6 +863,7 @@ app.include_router(machines.router, prefix='/api/v1/machines', tags=['machines']
 if ENABLE_RUNTIMES:
     app.include_router(runtimes.router, prefix='/api/v1/runtimes', tags=['runtimes'])
 app.include_router(automations.router, prefix='/api/v1/automations', tags=['automations'])
+app.include_router(workflows.router, prefix='/api/v1/workflows', tags=['workflows'])
 app.include_router(calendar.router, prefix='/api/v1/calendars', tags=['calendars'])
 
 # SCIM 2.0 API for identity management

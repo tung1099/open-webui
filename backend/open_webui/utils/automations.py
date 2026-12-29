@@ -6,6 +6,7 @@ Follows the utils/<feature>.py pattern (cf. utils/channels.py, utils/task.py).
 
 The scheduler_worker_loop handles all time-based background work:
   - Automation execution (claim_due → execute)
+  - Agent Workspace workflows with a schedule
   - Calendar event alerts (upcoming events → socket + webhook notifications)
   - One-shot chat timers
 
@@ -24,6 +25,7 @@ import os
 import random
 import re
 import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from typing import Optional
 from uuid import uuid4
@@ -157,6 +159,14 @@ async def scheduler_worker_loop(app) -> None:
                         asyncio.create_task(execute_automation(app, automation, trigger='schedule'))
                 except Exception:
                     log.exception('Scheduler: automation error')
+
+                # Agent Workspace workflows
+                try:
+                    from open_webui.utils.workflows import run_due_workflows
+
+                    await run_due_workflows(app)
+                except Exception:
+                    log.exception('Scheduler: workflow error')
 
             # Calendar alerts
             if await Config.get('calendar.enable'):
@@ -417,17 +427,25 @@ async def _execute_channel_automation(
 _run_semaphore: asyncio.Semaphore | None = None
 
 
+@asynccontextmanager
+async def run_slot():
+    """Holds one of the runs the admin allows at the same time, waiting for it when all are taken."""
+    global _run_semaphore
+    max_concurrent = await Config.get('automations.max_concurrent')
+    if not max_concurrent:
+        yield
+        return
+    if _run_semaphore is None:
+        _run_semaphore = asyncio.Semaphore(int(max_concurrent))
+    async with _run_semaphore:
+        yield
+
+
 async def execute_automation(
     app, automation: AutomationModel, variables: Optional[dict] = None, trigger: str = 'manual'
 ) -> None:
     """`trigger` is what started the run: schedule, webhook or manual. A webhook's variables are its body."""
-    global _run_semaphore
-    max_concurrent = await Config.get('automations.max_concurrent')
-    if not max_concurrent:
-        return await _execute_automation(app, automation, variables, trigger)
-    if _run_semaphore is None:
-        _run_semaphore = asyncio.Semaphore(int(max_concurrent))
-    async with _run_semaphore:
+    async with run_slot():
         await _execute_automation(app, automation, variables, trigger)
 
 

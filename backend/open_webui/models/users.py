@@ -941,6 +941,10 @@ class UsersTable:
             from open_webui.models.pins import ResourcePin
 
             await session.execute(delete(ResourcePin).where(ResourcePin.user_id == id))
+            from open_webui.models.workflows import Workflow, WorkflowCredential, WorkflowRun
+
+            for table in (WorkflowRun, WorkflowCredential, Workflow):
+                await session.execute(delete(table).where(table.user_id == id))
             from open_webui.models.access_grants import AccessGrant
 
             await session.execute(delete(AccessGrant).filter_by(principal_type='user', principal_id=id))

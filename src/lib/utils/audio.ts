@@ -105,7 +105,7 @@ export class AudioQueue {
 	destroy() {
 		this.audio.removeEventListener('ended', this._onEnded);
 		this.#removeGestureListeners();
-		this.#halt();
+		this.stop();
 		this.onStopped = null;
 	}
 

@@ -615,9 +615,10 @@
 		}
 
 		await tick();
-		const isVisible = !!document
-			.querySelector(`[data-chat-id="${CSS.escape(event.chat_id)}"]`)
-			?.checkVisibility();
+		// A voice call shows the chat too, while the messages themselves are hidden.
+		const isVisible = [
+			...document.querySelectorAll(`[data-chat-id="${CSS.escape(event.chat_id)}"]`)
+		].some((element) => element.checkVisibility());
 		if ((!isVisible && !$temporaryChat) || isInBackground) {
 			if (type === 'chat:completion') {
 				const { done, content, output, title, has_upcoming_reply } = data;

@@ -29,7 +29,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from open_webui.config import (
     CACHE_DIR,
     DEFAULT_REALTIME_TTS_PROMPT_TEMPLATE,
@@ -60,7 +60,7 @@ from open_webui.utils.access_control import has_permission
 from open_webui.utils.auth import get_admin_user, get_verified_user
 from open_webui.utils.headers import include_user_info_headers
 from open_webui.utils.json_codec import JSONCodec
-from open_webui.utils.misc import strict_match_mime_type
+from open_webui.utils.misc import cleanup_response, stream_wrapper, strict_match_mime_type
 from open_webui.utils.session_pool import get_session
 from pydantic import BaseModel, Field
 
@@ -880,6 +880,70 @@ async def speech(request: Request, user=Depends(get_verified_user)):
         },
     )
     return response
+
+
+class SpeechStreamForm(BaseModel):
+    input: str = Field(min_length=1, max_length=20_000)
+    voice: Optional[str] = None
+
+
+@router.post('/speech/stream')
+async def stream_speech(request: Request, form_data: SpeechStreamForm, user=Depends(get_verified_user)):
+    """Relay speech as 16-bit mono PCM while an OpenAI-compatible server is still generating it.
+
+    Answers 501 when the server cannot, so that the caller can use ``/speech`` instead.
+    """
+    if await Config.get('audio.tts.engine') != 'openai':
+        raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, 'The text-to-speech engine cannot stream.')
+
+    if user.role != 'admin' and not await has_permission(user.id, 'chat.tts', await Config.get('user.permissions')):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, ERROR_MESSAGES.ACCESS_PROHIBITED)
+
+    headers = {'Authorization': f'Bearer {await Config.get("audio.tts.openai.api_key")}'}
+    if ENABLE_FORWARD_USER_INFO_HEADERS:
+        headers = include_user_info_headers(headers, user)
+
+    model = await Config.get('audio.tts.model')
+    r = None
+    try:
+        session = await get_session()
+        r = await session.post(
+            url=f'{await Config.get("audio.tts.openai.api_base_url")}/audio/speech',
+            json={
+                'input': form_data.input,
+                'model': model,
+                'voice': form_data.voice or await Config.get('audio.tts.voice'),
+                **(await Config.get('audio.tts.openai.params') or {}),
+                'response_format': 'pcm',
+            },
+            headers=headers,
+            ssl=AIOHTTP_CLIENT_SESSION_SSL,
+        )
+        # Some servers ignore the format they were asked for, others refuse it.
+        if r.status in (400, 422) or (r.ok and not r.headers.get('Content-Type', '').startswith('audio/pcm')):
+            raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, 'The text-to-speech server cannot stream PCM.')
+        r.raise_for_status()
+    except Exception as exc:
+        if not isinstance(exc, HTTPException):
+            log.exception(exc)
+        try:
+            await _raise_tts_error(exc, r)
+        finally:
+            await cleanup_response(r, None)
+
+    await publish_event(
+        request,
+        EVENTS.AUDIO_SPEECH_REQUESTED,
+        actor=user,
+        subject_id=uuid.uuid4().hex,
+        data={'engine': 'openai', 'model': model, 'input_preview': form_data.input[:300], 'cached': False},
+    )
+    return StreamingResponse(
+        stream_wrapper(r, None, lambda content: content.iter_any()),
+        # May name the sample rate, as in `audio/pcm;rate=24000`.
+        media_type=r.headers['Content-Type'],
+        headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'},
+    )
 
 
 async def _transcribe_whisper(request, file_path, languages, file_dir, id):

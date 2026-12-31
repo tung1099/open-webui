@@ -1292,7 +1292,8 @@ export const extractSentences = (text: string) => {
 	});
 
 	// Split the modified text into sentences based on common punctuation marks or newlines, avoiding these blocks
-	let sentences = text.split(/(?<=[.!?])\s+|\n+/);
+	// and the numbers of a list, which do not end a sentence
+	let sentences = text.split(/(?<=[.!?])(?<!^[ \t]*\d+\.)\s+|\n+/m);
 
 	// Restore code blocks and process sentences
 	sentences = sentences.map((sentence) => {
@@ -1334,7 +1335,9 @@ export const extractSentencesForAudio = (text: string) => {
 			const wordCount = previousText.split(/\s+/).length;
 			const charCount = previousText.length;
 			if (wordCount < 4 || charCount < 50) {
-				mergedTexts[lastIndex] = previousText + ' ' + currentText;
+				// List items often end without punctuation, and would be read as one sentence.
+				const pause = /[\p{L}\p{N})]$/u.test(previousText) ? '. ' : ' ';
+				mergedTexts[lastIndex] = previousText + pause + currentText;
 			} else {
 				mergedTexts.push(currentText);
 			}

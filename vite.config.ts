@@ -61,7 +61,9 @@ export default defineConfig({
 	},
 	build: {
 		target: 'es2022',
-		sourcemap: true
+		sourcemap: true,
+		// A content security policy blocks audio worklets that are inlined as data: URLs.
+		assetsInlineLimit: (file) => (/(microphone|realtime-audio)\.js$/.test(file) ? false : undefined)
 	},
 	optimizeDeps: {
 		esbuildOptions: { target: 'es2022' }
@@ -89,7 +91,8 @@ export default defineConfig({
 			},
 			'/ws': {
 				target: backendTarget,
-				changeOrigin: true,
+				// The backend signs a socket in only when its Origin matches the Host.
+				changeOrigin: false,
 				ws: true
 			}
 		}

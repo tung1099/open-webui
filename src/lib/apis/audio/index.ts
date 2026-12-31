@@ -1,4 +1,5 @@
 import { AUDIO_API_BASE_URL } from '$lib/constants';
+import { getPcmRate } from '$lib/utils/speech-player';
 
 export const getAudioConfig = async (token: string) => {
 	let error = null;
@@ -145,6 +146,24 @@ export const synthesizeOpenAISpeech = async (
 	}
 
 	return res;
+};
+
+/** Speech while it is still being generated, or null when the engine can only send it whole. */
+export const streamSpeech = async (
+	token: string,
+	voice: string,
+	text: string,
+	signal: AbortSignal
+) => {
+	const res = await fetch(`${AUDIO_API_BASE_URL}/speech/stream`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+		body: JSON.stringify({ input: text, voice }),
+		signal
+	});
+	if (res.status === 501) return null;
+	if (!res.ok || !res.body) throw (await res.json().catch(() => null))?.detail ?? res.statusText;
+	return { body: res.body, rate: getPcmRate(res.headers.get('Content-Type')) };
 };
 
 interface AvailableModelsResponse {

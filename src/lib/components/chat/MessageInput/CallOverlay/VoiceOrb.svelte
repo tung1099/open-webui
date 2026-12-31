@@ -4,8 +4,9 @@
 	let {
 		level = 0,
 		muted = false,
-		speaking = false
-	}: { level?: number; muted?: boolean; speaking?: boolean } = $props();
+		speaking = false,
+		thinking = false
+	}: { level?: number; muted?: boolean; speaking?: boolean; thinking?: boolean } = $props();
 	let canvas: HTMLCanvasElement;
 	let refresh = () => {};
 
@@ -13,6 +14,7 @@
 		level;
 		muted;
 		speaking;
+		thinking;
 		refresh();
 	});
 
@@ -52,7 +54,7 @@
 			uniform float energy;
 			uniform float speech;
 			uniform float dark;
-
+			uniform float color;
 			uniform float resolution;
 
 			// Smooth, evolving material coordinates on a sphere. No image textures.
@@ -95,6 +97,9 @@
 				float flow = smoothstep(-0.95, 0.95, field);
 				vec3 low = mix(vec3(0.145, 0.15, 0.16), vec3(0.22, 0.225, 0.235), dark);
 				vec3 high = mix(vec3(0.33, 0.335, 0.345), vec3(0.50, 0.505, 0.515), dark);
+				// Blue while it listens, coral while it talks, grey while the microphone is off.
+				low = mix(low, mix(vec3(0.02, 0.13, 0.50), vec3(0.62, 0.09, 0.08), speech), color);
+				high = mix(high, mix(vec3(0.20, 0.62, 0.95), vec3(1.0, 0.52, 0.24), speech), color);
 				float emphasis = speech * (0.35 + 0.20 * energy);
 				low *= 1.0 - 0.30 * emphasis;
 				high += vec3(0.10) * emphasis;
@@ -130,6 +135,7 @@
 		const timeUniform = gl.getUniformLocation(program, 'time');
 		const energyUniform = gl.getUniformLocation(program, 'energy');
 		const speechUniform = gl.getUniformLocation(program, 'speech');
+		const colorUniform = gl.getUniformLocation(program, 'color');
 		const darkUniform = gl.getUniformLocation(program, 'dark');
 		const resolutionUniform = gl.getUniformLocation(program, 'resolution');
 		const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -138,6 +144,7 @@
 		let elapsed = 0;
 		let amplitude = 0;
 		let speech = 0;
+		let color = muted ? 0 : 1;
 		let disposed = false;
 
 		const draw = (now: number) => {
@@ -146,20 +153,28 @@
 			const delta = lastTime ? Math.min((now - lastTime) / 1000, 0.05) : 0;
 			lastTime = now;
 			const active = !muted && !reducedMotion.matches;
-			const target = active
-				? Math.min(1, Math.pow(Math.max(0, level * (speaking ? 12 : 6)), speaking ? 0.7 : 1))
-				: 0;
+			// Thinking makes no sound, so it breathes on its own.
+			const breath = 0.35 + 0.35 * Math.sin(now / 450);
+			const target = !active
+				? 0
+				: thinking && !speaking
+					? breath
+					: Math.min(1, Math.pow(Math.max(0, level * (speaking ? 12 : 6)), speaking ? 0.7 : 1));
 			amplitude += (target - amplitude) * (1 - Math.exp(-delta * 6));
-			speech += ((active && speaking ? 1 : 0) - speech) * (1 - Math.exp(-delta * 4));
+			// Without motion there are no further frames to fade over.
+			const fade = reducedMotion.matches ? 1 : 1 - Math.exp(-delta * 4);
+			speech += ((!muted && speaking ? 1 : 0) - speech) * fade;
+			color += ((muted ? 0 : 1) - color) * fade;
 			if (active) elapsed += delta * (0.8 + amplitude * 0.3 + speech * (0.6 + amplitude * 0.4));
 			gl.uniform1f(timeUniform, reducedMotion.matches ? 0 : elapsed);
 			gl.uniform1f(energyUniform, active ? amplitude : 0);
-			gl.uniform1f(speechUniform, active ? speech : 0);
+			gl.uniform1f(speechUniform, speech);
+			gl.uniform1f(colorUniform, color);
 			gl.uniform1f(darkUniform, canvas.closest('.dark') ? 1 : 0);
 			gl.uniform1f(resolutionUniform, canvas.width);
 			gl.drawArrays(gl.TRIANGLES, 0, 6);
 			if (!canvas.classList.contains('rendered')) canvas.classList.add('rendered');
-			if (active) frame = requestAnimationFrame(draw);
+			if (active || (!reducedMotion.matches && color > 0.01)) frame = requestAnimationFrame(draw);
 		};
 
 		refresh = () => {
@@ -211,7 +226,7 @@
 	});
 </script>
 
-<span class="voice-orb" class:muted aria-hidden="true">
+<span class="voice-orb" class:muted class:speaking aria-hidden="true">
 	<canvas bind:this={canvas}></canvas>
 </span>
 
@@ -219,7 +234,7 @@
 	.voice-orb {
 		display: block;
 		position: relative;
-		width: 112px;
+		width: clamp(120px, 24vh, 184px);
 		aspect-ratio: 1;
 		transition: opacity 240ms ease;
 	}
@@ -228,12 +243,16 @@
 		width: 100%;
 		height: 100%;
 		border-radius: 50%;
-		background: radial-gradient(circle at 68% 22%, #9a9ca1, #7b7d82 49%, #5d6065);
+		/* Shown where WebGL is not available, in the colours of the shader. */
+		background: radial-gradient(circle at 68% 22%, #7cc4f8, #3b82f6 49%, #1d4ed8);
 	}
-	:global(.dark) canvas {
-		background: radial-gradient(circle at 68% 22%, #b9bbc0, #93959a 49%, #6d7076);
+	.speaking canvas {
+		background: radial-gradient(circle at 68% 22%, #ffbd85, #f0745a 49%, #cd5551);
 	}
-	canvas:global(.rendered) {
+	.muted canvas {
+		background: radial-gradient(circle at 68% 22%, #9b9b9d, #7b7b7e 49%, #69696c);
+	}
+	.voice-orb canvas:global(.rendered) {
 		background: transparent;
 	}
 	.muted {

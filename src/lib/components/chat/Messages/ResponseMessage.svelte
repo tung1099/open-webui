@@ -22,7 +22,7 @@
 	import { generateTags } from '$lib/apis';
 
 	import { config, settings, TTSWorker, user, visibleControls } from '$lib/stores';
-	import { synthesizeOpenAISpeech } from '$lib/apis/audio';
+	import { streamSpeech, synthesizeOpenAISpeech } from '$lib/apis/audio';
 	import { imageGenerations } from '$lib/apis/images';
 	import {
 		copyToClipboard as _copyToClipboard,
@@ -40,6 +40,7 @@
 	import { WEBUI_API_BASE_URL, WEBUI_BASE_URL } from '$lib/constants';
 	import { resolveLocalizedModelName } from '$lib/utils/localizedContent';
 	import { isTemporaryChatId } from '$lib/utils/chatId';
+	import { SpeechPlayer } from '$lib/utils/speech-player';
 	import { getCarriedSources } from '$lib/utils/citations';
 	import equal from 'fast-deep-equal';
 
@@ -293,6 +294,29 @@
 			? ($settings?.audio?.tts?.voice ?? $config?.audio?.tts?.voice)
 			: $config?.audio?.tts?.voice);
 
+	/** Reads the parts while they are being generated. Those it could not read stay in the list. */
+	const streamParts = async (parts: string[], voice: string, signal: AbortSignal) => {
+		const player = new SpeechPlayer();
+		signal.addEventListener('abort', () => player.stop(), { once: true });
+		try {
+			if (!(await player.start())) return;
+			while (parts.length && !signal.aborted) {
+				const reply = await streamSpeech(getAccessToken(), voice, parts[0], signal);
+				if (!reply) break;
+				await player.play(reply.body, reply.rate, signal, () => (loadingSpeech = false));
+				parts.shift();
+				// Someone who stops early should not have had the whole message generated.
+				await player.finished(signal, 5);
+			}
+			await player.finished(signal);
+		} catch (error) {
+			if (!signal.aborted) console.error('Could not stream speech:', error);
+			await player.finished(signal);
+		} finally {
+			player.close();
+		}
+	};
+
 	const speak = async () => {
 		const content = visibleResponseContent;
 		if (!content.trim().length) {
@@ -301,8 +325,8 @@
 		}
 
 		stopAudio();
-		speakAbort = new AbortController();
-		const { signal } = speakAbort;
+		const controller = (speakAbort = new AbortController());
+		const { signal } = controller;
 
 		speaking = true;
 
@@ -341,8 +365,8 @@
 				speaking = false;
 				speakingIdx = undefined;
 
+				if (event !== 'empty-queue') controller.abort();
 				if (event === 'error') {
-					speakAbort?.abort();
 					toast.error($i18n.t('Audio playback failed'));
 				}
 			};
@@ -363,15 +387,25 @@
 			const voiceId = getVoiceId();
 			console.debug('Prepared message content for TTS', messageContentParts, 'voice:', voiceId);
 
+			// Only the audio element changes the speed without changing the pitch.
+			if (
+				$config.audio.tts.engine === 'openai' &&
+				$settings.audio?.tts?.engine !== 'browser-kokoro' &&
+				($settings.audio?.tts?.playbackRate ?? 1) === 1
+			) {
+				await streamParts(messageContentParts, voiceId, signal);
+				if (signal.aborted) return;
+				if (!messageContentParts.length) {
+					speaking = loadingSpeech = false;
+					return;
+				}
+			}
+
 			if ($settings.audio?.tts?.engine === 'browser-kokoro') {
 				if (!$TTSWorker) {
-					await TTSWorker.set(
-						new KokoroWorker({
-							dtype: $settings.audio?.tts?.engineConfig?.dtype ?? 'fp32'
-						})
-					);
-
-					await $TTSWorker.init();
+					const worker = new KokoroWorker($settings.audio?.tts?.engineConfig?.dtype ?? 'fp32');
+					TTSWorker.set(worker);
+					await worker.init();
 				}
 
 				for (const [, sentence] of messageContentParts.entries()) {
@@ -1220,13 +1254,8 @@
 												? 'visible'
 												: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg dark:hover:text-base-400 hover:text-base-600 transition"
 											on:click={() => {
-												if (!loadingSpeech) {
-													if (speaking) {
-														stopAudio();
-													} else {
-														speak();
-													}
-												}
+												if (speaking) stopAudio();
+												else speak();
 											}}
 										>
 											{#if loadingSpeech}

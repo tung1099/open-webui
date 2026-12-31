@@ -4,6 +4,8 @@
 	import { settings, voiceCall } from '$lib/stores';
 	import type { RealtimeCall } from '$lib/utils/realtime';
 	import Spinner from '$lib/components/common/Spinner.svelte';
+	import XMark from '$lib/components/icons/XMark.svelte';
+	import CallButton from './CallButton.svelte';
 	import VoiceOrb from './VoiceOrb.svelte';
 	import VoiceAvatar from './VoiceAvatar.svelte';
 	import { getChatContext } from '$lib/components/chat/context';
@@ -146,15 +148,13 @@
 
 	<footer>
 		<div class="call-controls">
-			<button
-				type="button"
-				class="call-control mute-control"
-				class:is-muted={bridge.muted}
-				aria-label={bridge.muted ? $i18n.t('Unmute') : $i18n.t('Mute')}
-				aria-pressed={bridge.muted}
+			<CallButton
+				label={bridge.muted ? $i18n.t('Unmute') : $i18n.t('Mute')}
 				title={`${bridge.muted ? $i18n.t('Unmute') : $i18n.t('Mute')} (M)`}
+				tone={bridge.muted ? 'active' : 'neutral'}
+				pressed={bridge.muted}
 				disabled={unavailable}
-				on:click={() => bridge.mute()}
+				onclick={() => bridge.mute()}
 			>
 				<svg
 					viewBox="0 0 24 24"
@@ -170,24 +170,10 @@
 					/>
 					{#if bridge.muted}<path stroke-linecap="round" d="m3 3 18 18" />{/if}
 				</svg>
-				<span>{bridge.muted ? $i18n.t('Unmute') : $i18n.t('Mute')}</span>
-			</button>
-			<button type="button" class="call-control end-control" on:click={endCall}>
-				<svg
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.5"
-					aria-hidden="true"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						d="M3.3 15.4c-.8.3-1.7-.3-1.7-1.2v-2.1c0-.8.3-1.5 1-1.9 5.5-3.5 13.3-3.5 18.8 0 .7.4 1 1.1 1 1.9v2.1c0 .9-.9 1.5-1.7 1.2l-4-1.4a1.3 1.3 0 0 1-.9-1.2v-1.3a15 15 0 0 0-7.6 0v1.3c0 .5-.4 1-.9 1.2Z"
-					/>
-				</svg>
-				<span>{$i18n.t('End call')}</span>
-			</button>
+			</CallButton>
+			<CallButton label={$i18n.t('End call')} tone="danger" onclick={endCall}>
+				<XMark />
+			</CallButton>
 		</div>
 	</footer>
 </section>
@@ -324,71 +310,11 @@
 		align-items: center;
 		justify-content: center;
 		flex-wrap: wrap;
-		gap: 12px;
-	}
-	.call-control {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 8px;
-		min-width: 104px;
-		min-height: 44px;
-		padding: 10px 16px;
-		border-radius: 999px;
-		font-size: 12px;
-		line-height: 20px;
-		font-weight: 500;
-		transition:
-			background 160ms ease,
-			color 160ms ease;
-	}
-	.call-control svg {
-		width: 18px;
-		height: 18px;
-		flex-shrink: 0;
-	}
-	.mute-control {
-		background: var(--color-base-100);
-	}
-	.mute-control:hover {
-		background: var(--color-base-200);
-	}
-	:global(.dark) .mute-control {
-		background: var(--color-base-800);
-	}
-	:global(.dark) .mute-control:hover {
-		background: var(--color-base-700);
-	}
-	.mute-control.is-muted {
-		background: var(--color-base-900);
-		color: white;
-	}
-	:global(.dark) .mute-control.is-muted {
-		background: var(--color-base-100);
-		color: var(--color-base-900);
-	}
-	.end-control {
-		background: #fff0ef;
-		color: #b42324;
-	}
-	.end-control:hover {
-		background: #ffe1df;
-	}
-	:global(.dark) .end-control {
-		background: #392526;
-		color: #f2a3a3;
-	}
-	:global(.dark) .end-control:hover {
-		background: #482a2c;
+		gap: 16px;
 	}
 	button:focus-visible {
 		outline: 2px solid currentColor;
 		outline-offset: 4px;
-	}
-	.call-control:disabled,
-	.text-action:disabled {
-		opacity: 0.45;
-		cursor: default;
 	}
 	@keyframes pulse {
 		50% {
@@ -399,7 +325,6 @@
 		.connecting-dot {
 			animation: none;
 		}
-		.call-control,
 		.avatar-content {
 			transition: none;
 		}

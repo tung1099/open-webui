@@ -13,6 +13,7 @@ import type { Banner } from '$lib/types';
 import type { FolderDetails } from './folderStates';
 import type { Socket } from 'socket.io-client';
 import type { AudioQueue, NotificationSoundStyle } from '$lib/utils/audio';
+import type { KokoroWorker } from '$lib/workers/KokoroWorker';
 import type { I18nOverrides } from '$lib/utils/translationDictionary';
 
 import emojiShortCodes from '$lib/emoji-shortcodes.json';
@@ -68,7 +69,7 @@ export const shortCodesToEmojis = writable(
 	}, {})
 );
 
-export const TTSWorker = writable(null);
+export const TTSWorker = writable<KokoroWorker | null>(null);
 
 export const chatId = writable('');
 export const chatTitle = writable('');

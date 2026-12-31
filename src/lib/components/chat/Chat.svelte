@@ -6019,7 +6019,8 @@
 			);
 		}
 		history.messages[responseMessage.id] = responseMessage;
-		if (!responseFailed) toast.error(errorMessage);
+		if (!responseFailed)
+			toast.error($i18n.exists(errorMessage) ? $i18n.t(errorMessage) : errorMessage);
 	};
 
 	const stopResponse = async (processQueue = true, messageId = history.currentId) => {

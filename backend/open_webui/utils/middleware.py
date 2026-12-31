@@ -190,9 +190,12 @@ from open_webui.utils.tool_permissions import (
     set_tool_approval_prompt,
 )
 from open_webui.utils.tool_calling import (
+    EMPTY_REPLY_ERROR,
     INCOMPLETE_CALL_ERROR,
     add_tool_call_metadata,
+    empty_reply_payload,
     final_answer_payload,
+    number_tool_call_delta,
     prepare_tool_call,
     recover_tool_calls,
     set_tool_call_metadata,
@@ -5165,6 +5168,7 @@ async def streaming_chat_response_handler(response, ctx):
 
             usage = normalize_usage((message or {}).get('usage') or {}) if existing_output else None
             finish_reason = None
+            received_images = False
             last_response_id = None
 
             def is_message_continuation() -> bool:
@@ -5355,6 +5359,7 @@ async def streaming_chat_response_handler(response, ctx):
                     nonlocal usage
                     nonlocal current_usage
                     nonlocal finish_reason
+                    nonlocal received_images
                     nonlocal output
                     nonlocal prior_output
                     nonlocal last_response_id
@@ -5363,6 +5368,7 @@ async def streaming_chat_response_handler(response, ctx):
 
                     response_tool_calls = []
                     finish_reason = None
+                    received_images = False
                     prior_usage = usage
                     current_usage = {}
                     form_data['model'] = current_form_data['model']
@@ -5773,6 +5779,7 @@ async def streaming_chat_response_handler(response, ctx):
                                     delta_tool_calls = delta.get('tool_calls', None)
                                     if delta_tool_calls:
                                         for delta_tool_call in delta_tool_calls:
+                                            number_tool_call_delta(delta_tool_call, response_tool_calls)
                                             tool_call_index = delta_tool_call.get('index')
 
                                             if tool_call_index is not None:
@@ -5914,6 +5921,7 @@ async def streaming_chat_response_handler(response, ctx):
                                         else []
                                     )
                                     if image_urls:
+                                        received_images = True
                                         image_file_list = [{'type': 'image', 'url': url} for url in image_urls]
                                         message_files = image_file_list
                                         if save_to_chat:
@@ -6398,13 +6406,91 @@ async def streaming_chat_response_handler(response, ctx):
                         usage = {**(usage or {}), 'incomplete': True}
                     return normalize_usage(current_usage)
 
+                async def stream_next_reply(response, next_form_data):
+                    nonlocal current_usage
+                    nonlocal output
+                    nonlocal output_start
+                    nonlocal prior_output
+                    nonlocal stream_size
+                    # Reset response-relative output indices; keep prior output as the UI history prefix.
+                    prior_output = list(full_output())
+                    # Trim the trailing empty placeholder message
+                    # so it doesn't persist as a ghost item once
+                    # the new stream produces real content.
+                    if (
+                        prior_output
+                        and prior_output[-1].get('type') == 'message'
+                        and prior_output[-1].get('status') == 'in_progress'
+                    ):
+                        msg_parts = prior_output[-1].get('content', [])
+                        if not msg_parts or (len(msg_parts) == 1 and not msg_parts[0].get('text', '').strip()):
+                            prior_output.pop()
+                            stream_size = 0
+                    output = []
+                    output_start = len(prior_output)
+                    if not stream_size:
+                        await save_current_response_stream()
+                    try:
+                        current_usage = await stream_body_handler(response, next_form_data)
+                    finally:
+                        log_model_usage(request, user, form_data['model'], current_usage)
+
+                def is_reply_empty():
+                    return (
+                        not tool_calls
+                        and not received_images
+                        and finish_reason != 'failed'
+                        and all(item.get('type') in {'message', 'reasoning'} for item in output)
+                        and not get_output_text(output)
+                    )
+
+                empty_reply_retried = False
+
+                async def handle_empty_reply(sent_form_data):
+                    """Ask once more when the model sent nothing, then tell the user.
+
+                    This happens when it calls a tool it does not have and the provider drops the call.
+                    """
+                    nonlocal empty_reply_retried
+                    # Functions can answer through events, and run again when asked again.
+                    if model.get('pipe') or not is_reply_empty():
+                        return
+                    if not empty_reply_retried and finish_reason not in {'length', 'content_filter', 'incomplete'}:
+                        empty_reply_retried = True
+                        log.warning('%s sent an empty reply, asking once more', form_data['model'])
+                        retry_form_data = normalize_messages_for_model(
+                            empty_reply_payload({**sent_form_data, 'stream': True, 'metadata': metadata})
+                        )
+                        try:
+                            res = await generate_chat_completion(
+                                request, retry_form_data, user, bypass_system_prompt=True
+                            )
+                            if isinstance(res, StreamingResponse):
+                                await stream_next_reply(res, retry_form_data)
+                            elif getattr(res, 'status_code', 200) >= 400:
+                                await emit_message_error(get_message_error_content(get_response_error_detail(res)))
+                                return
+                        except Exception as e:
+                            error_content = get_message_error_content(e)
+                            log.exception('Asking again after an empty reply failed: %s', error_content)
+                            await emit_message_error(error_content)
+                            return
+                        if not is_reply_empty():
+                            return
+                    log.warning('%s sent an empty reply (finish_reason: %s)', form_data['model'], finish_reason)
+                    await emit_message_error(EMPTY_REPLY_ERROR)
+
                 output_start = len(prior_output)
+                # A finished message that the user continues may have nothing to add.
+                can_be_empty = continuing and bool(prior_output) and prior_output[-1].get('type') == 'message'
                 try:
                     current_usage = await stream_body_handler(response, form_data)
                 finally:
                     log_model_usage(request, user, form_data['model'], current_usage)
                     if response.background:
                         await response.background()
+                if not can_be_empty:
+                    await handle_empty_reply(form_data)
 
                 tool_history = [item for item in prior_output if item.get('type') == 'function_call']
                 tool_call_iterations = 0
@@ -6875,28 +6961,8 @@ async def streaming_chat_response_handler(response, ctx):
                         )
 
                         if isinstance(res, StreamingResponse):
-                            # Reset response-relative output indices; keep prior output as the UI history prefix.
-                            prior_output = list(full_output())
-                            # Trim the trailing empty placeholder message
-                            # so it doesn't persist as a ghost item once
-                            # the new stream produces real content.
-                            if (
-                                prior_output
-                                and prior_output[-1].get('type') == 'message'
-                                and prior_output[-1].get('status') == 'in_progress'
-                            ):
-                                msg_parts = prior_output[-1].get('content', [])
-                                if not msg_parts or (len(msg_parts) == 1 and not msg_parts[0].get('text', '').strip()):
-                                    prior_output.pop()
-                                    stream_size = 0
-                            output = []
-                            output_start = len(prior_output)
-                            if not stream_size:
-                                await save_current_response_stream()
-                            try:
-                                current_usage = await stream_body_handler(res, new_form_data)
-                            finally:
-                                log_model_usage(request, user, form_data['model'], current_usage)
+                            await stream_next_reply(res, new_form_data)
+                            await handle_empty_reply(new_form_data)
                         elif getattr(res, 'status_code', 200) >= 400:
                             await emit_message_error(get_message_error_content(get_response_error_detail(res)))
                             break

@@ -15,6 +15,14 @@ FINAL_ANSWER_PROMPT = (
     'Tool use has stopped for this response. Use the results already available to answer the user. '
     'Explain any unfinished work briefly. Do not request or describe additional tool calls.'
 )
+EMPTY_REPLY_PROMPT = (
+    'Your last reply arrived empty. If you tried to call a tool, it is not one of the tools you have. '
+    'Answer the user now, in their language, or call a tool from the list. '
+    'If you cannot do what they asked, tell them why.'
+)
+EMPTY_REPLY_ERROR = (
+    'The model ended its reply without an answer. Try again, rephrase your question or choose another model.'
+)
 INCOMPLETE_CALL_ERROR = (
     'Error: the model response was incomplete; its tool calls were not executed. Retry a complete call.'
 )
@@ -250,6 +258,18 @@ _CALL_BLOCK = re.compile(r'<tool_call>(.*?)</tool_call>|<function=([\w.\-]+)>(.*
 _PARAMETER = re.compile(r'<parameter=([\w.\-]+)>(.*?)</parameter>', re.DOTALL)
 
 
+def number_tool_call_delta(delta, calls):
+    """Fill in a missing `index`: a new id or name starts a call, anything else continues the last one."""
+    if delta.get('index') is not None:
+        return
+    call = None
+    if delta.get('id'):
+        call = next((call for call in calls if call.get('id') == delta['id']), None)
+    elif calls and not (delta.get('function') or {}).get('name'):
+        call = calls[-1]
+    delta['index'] = call['index'] if call else max((call['index'] for call in calls), default=-1) + 1
+
+
 def recover_tool_calls(text, allowed_names):
     """Recover a message consisting ONLY of complete call wrappers; examples and prose stay text."""
     if not isinstance(text, str) or len(text) > 65_536:
@@ -334,6 +354,11 @@ def prepare_tool_call(call, schema=None, *, display_labels=False, approval_revie
         call.setdefault('original_arguments', original_arguments)
     call['arguments'] = normalized
     return None
+
+
+def empty_reply_payload(payload):
+    """Repeat a request that was answered with nothing, and say so."""
+    return {**payload, 'messages': [*payload.get('messages', []), {'role': 'user', 'content': EMPTY_REPLY_PROMPT}]}
 
 
 def final_answer_payload(payload):

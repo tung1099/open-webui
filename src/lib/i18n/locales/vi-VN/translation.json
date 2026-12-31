@@ -5548,6 +5548,7 @@
 	"The last run failed": "Lần chạy gần nhất không thành công",
 	"The LDAP attribute that maps to the mail that users use to sign in.": "Thuộc tính LDAP ánh xạ tới mail mà người dùng sử dụng để đăng nhập.",
 	"The LDAP attribute that maps to the username that users use to sign in.": "Thuộc tính LDAP ánh xạ tới tên người dùng mà người dùng sử dụng để đăng nhập.",
+	"The model ended its reply without an answer. Try again, rephrase your question or choose another model.": "Mô hình kết thúc mà không đưa ra câu trả lời. Hãy thử lại, hỏi theo cách khác hoặc chọn mô hình khác.",
 	"The model has changed. Reopen the comparison before applying.": "Mô hình đã thay đổi. Mở lại phần so sánh trước khi áp dụng.",
 	"The name and email on commits made on this machine.": "Tên và địa chỉ email ghi trên các commit được tạo trên máy tính này.",
 	"The notify tool always sends to an enabled target, regardless of automatic event settings.": "Tool notify luôn gửi đến một đích đã bật, bất kể cài đặt sự kiện tự động.",

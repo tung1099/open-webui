@@ -1,6 +1,11 @@
 <script lang="ts">
+	import { getContext } from 'svelte';
+	import type { Writable } from 'svelte/store';
+	import type { i18n as i18nType } from 'i18next';
 	import Info from '$lib/components/icons/Info.svelte';
 	import Markdown from './Markdown.svelte';
+
+	const i18n: Writable<i18nType> = getContext('i18n');
 
 	export let content: unknown = '';
 
@@ -35,7 +40,9 @@
 		return JSON.stringify(value) ?? String(value);
 	};
 
-	$: message = getErrorMessage(content) || 'Error submitting message';
+	$: error = getErrorMessage(content) || 'Error submitting message';
+	// Only the app's own messages have a translation.
+	$: message = $i18n.exists(error) ? $i18n.t(error) : error;
 </script>
 
 <div

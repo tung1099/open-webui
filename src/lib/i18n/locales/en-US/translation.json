@@ -5548,6 +5548,7 @@
 	"The last run failed": "The last run failed",
 	"The LDAP attribute that maps to the mail that users use to sign in.": "The LDAP attribute that maps to the mail that users use to sign in.",
 	"The LDAP attribute that maps to the username that users use to sign in.": "The LDAP attribute that maps to the username that users use to sign in.",
+	"The model ended its reply without an answer. Try again, rephrase your question or choose another model.": "The model ended its reply without an answer. Try again, rephrase your question or choose another model.",
 	"The model has changed. Reopen the comparison before applying.": "The model has changed. Reopen the comparison before applying.",
 	"The name and email on commits made on this machine.": "The name and email on commits made on this machine.",
 	"The notify tool always sends to an enabled target, regardless of automatic event settings.": "The notify tool always sends to an enabled target, regardless of automatic event settings.",

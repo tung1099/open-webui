@@ -5,6 +5,9 @@
 	import StepEdge from './StepEdge.svelte';
 	import NoteNode from './NoteNode.svelte';
 	import Credentials from './Credentials.svelte';
+	import McpConnection from './McpConnection.svelte';
+	import McpServer from './McpServer.svelte';
+	import { mcpSample } from './mcp';
 	import Runs from './Runs.svelte';
 	import Switch from '$lib/components/common/Switch.svelte';
 	import {
@@ -128,10 +131,13 @@
 		access: { schedule: false, webhook: false }
 	});
 	let managingKeys = false;
+	let connecting = false;
+	let addingServer = false;
 	setContext<ResourceContext>('resources', {
 		resources,
 		manageKeys: () => (managingKeys = true),
-		renewHook: () => change(() => renewWorkflowWebhook(getAccessToken(), id))
+		renewHook: () => change(() => renewWorkflowWebhook(getAccessToken(), id)),
+		addServer: $user?.role === 'admin' ? () => (addingServer = true) : undefined
 	});
 	$: resources.update((r) => ({
 		...r,
@@ -169,7 +175,7 @@
 	const undo = () => !$readonly && travel(past, future);
 	const redo = () => !$readonly && travel(future, past);
 	function keydown(e: KeyboardEvent) {
-		if (!id || detail || managingKeys) return;
+		if (!id || detail || managingKeys || addingServer) return;
 		const command = e.ctrlKey || e.metaKey;
 		const key = e.key.toLowerCase();
 		if (command && key === 's') {
@@ -306,7 +312,7 @@
 		$nodes = [a, b];
 		$edges = [link(a, b)];
 		selected = a.id;
-		if (trigger.schedule || trigger.webhook) detail = a.id;
+		if (trigger.schedule || trigger.webhook || trigger.mcp) detail = a.id;
 		pick({ id: a.id });
 	}
 	function append(step: Step) {
@@ -459,7 +465,7 @@
 			if (dirty && !confirm('Mở bản sao từ tệp? Thay đổi chưa lưu sẽ bị mất.')) return;
 			open(f);
 			clean = '';
-			if (f.nodes.some((n) => ['ai', 'http', 'mail', 'sendmail'].includes(n.data.kind)))
+			if (f.nodes.some((n) => ['ai', 'http', 'mail', 'sendmail', 'mcp'].includes(n.data.kind)))
 				toast.info('Tệp không mang theo khóa và công cụ. Chọn lại ở các bước cần dùng.');
 			inspect = true;
 			traceOpen = false;
@@ -636,6 +642,10 @@
 		const credentials = await getCredentials(getAccessToken());
 		resources.update((r) => ({ ...r, credentials }));
 	};
+	const loadTools = async () => {
+		const tools = (await getTools(getAccessToken())) ?? [];
+		resources.update((r) => ({ ...r, tools }));
+	};
 	$: index = $nodes.findIndex((n) => n.id === selected);
 	onMount(() => {
 		if (allowed && $user?.id) {
@@ -647,9 +657,7 @@
 			getWorkflowAccess(token)
 				.then((access) => resources.update((r) => ({ ...r, access })))
 				.catch(() => {});
-			getTools(token)
-				.then((tools) => resources.update((r) => ({ ...r, tools: tools ?? [] })))
-				.catch(() => {});
+			loadTools().catch(() => {});
 		} else loading = false;
 		if (allowed)
 			getSkills(getAccessToken())
@@ -812,7 +820,7 @@
 		}
 		await change(
 			() => setWorkflowActive(getAccessToken(), flow?.id ?? id, active),
-			active ? 'Đã bật. Lịch và webhook bắt đầu hoạt động.' : 'Đã tắt lịch và webhook.'
+			active ? 'Đã bật. Lịch, webhook và MCP bắt đầu hoạt động.' : 'Đã tắt lịch, webhook và MCP.'
 		);
 		// The switch follows the server's answer, also when it refused.
 		flows = flows;
@@ -832,7 +840,7 @@
 	}
 	const automatic = (flow: SavedWorkflow) => {
 		const step = flow.data.nodes.find((n) => n.data.kind === 'input')?.data;
-		return flow.is_active || !!step?.schedule || !!step?.webhook;
+		return flow.is_active || !!step?.schedule || !!step?.webhook || !!step?.mcp;
 	};
 	const describe = (flow: SavedWorkflow) =>
 		flow.data.nodes.filter((n) => n.data.kind !== 'note').length +
@@ -995,6 +1003,7 @@
 							aria-label="Mở thanh bên">☰</button
 						>{/if}
 					<h1 class="flex-1 text-2xl font-semibold">Agent Workspace</h1>
+					<button on:click={() => (connecting = true)}>Kết nối MCP</button>
 					<button on:click={() => (managingKeys = true)}>Khóa truy cập</button>
 					<button on:click={() => fileInput.click()}>↑ Tải lên JSON</button>
 					<button
@@ -1058,7 +1067,7 @@
 									{#if automatic(f)}<Switch
 											state={f.is_active}
 											disabled={busy}
-											ariaLabel={'Bật lịch và webhook của ' + f.name}
+											ariaLabel={'Bật lịch, webhook và MCP của ' + f.name}
 											on:change={(e) => setActive(f, e.detail)}
 										/>{:else}<span></span>{/if}
 									<button disabled={busy} class="text-red-500" on:click={() => deleteFlow(f)}
@@ -1111,13 +1120,13 @@
 					class="min-w-24 flex-1 font-semibold"
 					bind:value={name}
 				/>
-				{#if !demo && !hanoi && (trigger?.data.schedule || trigger?.data.webhook || saved?.is_active)}
+				{#if !demo && !hanoi && (trigger?.data.schedule || trigger?.data.webhook || trigger?.data.mcp || saved?.is_active)}
 					<span class="flex items-center gap-2 text-xs"
 						>{saved?.is_active ? 'Đang bật' : 'Đang tắt'}
 						<Switch
 							state={!!saved?.is_active}
 							disabled={busy}
-							ariaLabel="Bật lịch và webhook"
+							ariaLabel="Bật lịch, webhook và MCP"
 							on:change={(e) => setActive(saved, e.detail)}
 						/></span
 					>
@@ -1387,6 +1396,12 @@
 								disabled={busy}
 								on:click={() => (input = webhookSample)}>Dùng mẫu yêu cầu webhook</button
 							>{/if}
+						{#if trigger?.data.mcp?.fields && !input.trim()}<button
+								class="active"
+								disabled={busy}
+								on:click={() => (input = mcpSample(trigger.data.mcp?.fields ?? []))}
+								>Dùng mẫu đầu vào MCP</button
+							>{/if}
 						<textarea
 							disabled={busy}
 							rows={isCV || input.startsWith('{') ? 7 : 2}
@@ -1450,6 +1465,8 @@
 				changed={loadCredentials}
 				close={() => (managingKeys = false)}
 			/>{/if}
+		{#if connecting}<McpConnection close={() => (connecting = false)} />{/if}
+		{#if addingServer}<McpServer added={loadTools} close={() => (addingServer = false)} />{/if}
 	{/if}
 </section>
 

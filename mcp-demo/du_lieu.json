@@ -1,0 +1,24 @@
+{
+	"nhan_su": [
+		{ "ma": "NV001", "ten": "Phạm Quốc Bình", "phong_ban": "Ban Giám đốc", "chuc_vu": "Giám đốc", "email": "binh.pham@demo.test", "may_le": "100", "cho_ngoi": "Tầng 5" },
+		{ "ma": "NV002", "ten": "Nguyễn Văn An", "phong_ban": "Kỹ thuật", "chuc_vu": "Trưởng phòng", "email": "an.nguyen@demo.test", "may_le": "201", "cho_ngoi": "Tầng 3" },
+		{ "ma": "NV003", "ten": "Trần Thị Hoa", "phong_ban": "Kỹ thuật", "chuc_vu": "Lập trình viên", "email": "hoa.tran@demo.test", "may_le": "202", "cho_ngoi": "Tầng 3" },
+		{ "ma": "NV004", "ten": "Đỗ Hoàng Nam", "phong_ban": "Kỹ thuật", "chuc_vu": "Kiểm thử viên", "email": "nam.do@demo.test", "may_le": "203", "cho_ngoi": "Tầng 3" },
+		{ "ma": "NV005", "ten": "Lê Minh Châu", "phong_ban": "Nhân sự", "chuc_vu": "Trưởng phòng", "email": "chau.le@demo.test", "may_le": "301", "cho_ngoi": "Tầng 2" },
+		{ "ma": "NV006", "ten": "Vũ Thu Trang", "phong_ban": "Nhân sự", "chuc_vu": "Chuyên viên tuyển dụng", "email": "trang.vu@demo.test", "may_le": "302", "cho_ngoi": "Tầng 2" },
+		{ "ma": "NV007", "ten": "Bùi Đức Long", "phong_ban": "Kinh doanh", "chuc_vu": "Trưởng phòng", "email": "long.bui@demo.test", "may_le": "401", "cho_ngoi": "Tầng 4" },
+		{ "ma": "NV008", "ten": "Hoàng Lan Anh", "phong_ban": "Kế toán", "chuc_vu": "Kế toán trưởng", "email": "lananh.hoang@demo.test", "may_le": "501", "cho_ngoi": "Tầng 2" }
+	],
+	"phong_hop": [
+		{ "ten": "Hoa Sen", "tang": 2, "suc_chua": 6, "thiet_bi": "Màn hình" },
+		{ "ten": "Hoa Mai", "tang": 3, "suc_chua": 12, "thiet_bi": "Máy chiếu, bảng trắng" },
+		{ "ten": "Hoa Đào", "tang": 5, "suc_chua": 30, "thiet_bi": "Máy chiếu, họp trực tuyến" }
+	],
+	"lich_hop": [
+		{ "sau_may_ngay": 0, "tu": "09:00", "den": "09:30", "tieu_de": "Họp nhanh đầu ngày", "phong": "Hoa Mai", "chu_tri": "Nguyễn Văn An", "tham_gia": ["Trần Thị Hoa", "Đỗ Hoàng Nam"] },
+		{ "sau_may_ngay": 0, "tu": "14:00", "den": "15:30", "tieu_de": "Phỏng vấn lập trình viên", "phong": "Hoa Sen", "chu_tri": "Lê Minh Châu", "tham_gia": ["Vũ Thu Trang", "Nguyễn Văn An"] },
+		{ "sau_may_ngay": 1, "tu": "09:00", "den": "11:00", "tieu_de": "Báo cáo kinh doanh tháng", "phong": "Hoa Đào", "chu_tri": "Phạm Quốc Bình", "tham_gia": ["Bùi Đức Long", "Hoàng Lan Anh"] },
+		{ "sau_may_ngay": 1, "tu": "14:00", "den": "16:00", "tieu_de": "Duyệt thiết kế sản phẩm", "phong": "Hoa Mai", "chu_tri": "Nguyễn Văn An", "tham_gia": ["Trần Thị Hoa", "Bùi Đức Long"] },
+		{ "sau_may_ngay": 2, "tu": "10:00", "den": "11:00", "tieu_de": "Đào tạo nhân viên mới", "phong": "Hoa Đào", "chu_tri": "Vũ Thu Trang", "tham_gia": ["Lê Minh Châu"] }
+	]
+}

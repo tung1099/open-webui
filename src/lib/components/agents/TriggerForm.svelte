@@ -4,6 +4,7 @@
 	import ScheduleTrigger from '$lib/components/automations/ScheduleTrigger.svelte';
 	import type { ResourceContext } from './canvas';
 	import { methods } from './exchange';
+	import { fieldTypes, type McpField } from './mcp';
 	import type { Step } from './workflow';
 	export let data: Step;
 	export let change: (patch: Partial<Step>) => void;
@@ -50,6 +51,12 @@
 	}
 	const webhook = (patch: Partial<NonNullable<Step['webhook']>>) =>
 		change({ webhook: { method: 'POST', respond: 'now', ...data.webhook, ...patch } });
+	const mcp = (patch: Partial<NonNullable<Step['mcp']>>) =>
+		change({ mcp: { description: '', ...data.mcp, ...patch } });
+	const setFields = (next: McpField[]) =>
+		mcp({ fields: next.length ? next : undefined, message: undefined });
+	const setField = (at: number, patch: Partial<McpField>) =>
+		setFields((data.mcp?.fields ?? []).map((f, i) => (i === at ? { ...f, ...patch } : f)));
 	$: saved = $resources.saved;
 	$: url = saved?.is_active && saved.webhook_token && data.webhook ? workflowHookUrl(saved) : '';
 	async function copy() {
@@ -59,7 +66,8 @@
 	}
 </script>
 
-<small>Luồng luôn chạy được bằng tin nhắn. Lịch và webhook hoạt động khi luồng được bật.</small>
+<small>Luồng luôn chạy được bằng tin nhắn. Lịch, webhook và MCP hoạt động khi luồng được bật.</small
+>
 <fieldset disabled={!$resources.access.schedule && !data.schedule}>
 	<legend>Lịch chạy</legend>
 	<select aria-label="Lịch chạy" value={kind} on:change={(e) => setKind(e.currentTarget.value)}>
@@ -150,6 +158,94 @@
 			>Quản trị viên chưa cho phép tài khoản này dùng webhook.</small
 		>{/if}
 </fieldset>
+<fieldset disabled={!$resources.access.webhook && !data.mcp}>
+	<legend>MCP</legend>
+	<label class="check"
+		><input
+			type="checkbox"
+			checked={!!data.mcp}
+			on:change={(e) => change({ mcp: e.currentTarget.checked ? { description: '' } : undefined })}
+		/> Cho ứng dụng AI gọi qua MCP</label
+	>
+	{#if data.mcp}
+		<label
+			>Mô tả cho AI<textarea
+				rows="3"
+				placeholder="Agent này làm gì và khi nào nên gọi. Ví dụ: Phân loại yêu cầu của khách và soạn câu trả lời."
+				value={data.mcp.description}
+				on:input={(e) => mcp({ description: e.currentTarget.value })}
+			></textarea></label
+		>
+		{#each data.mcp.fields ?? [] as f, i}
+			<div class="field">
+				<div class="pair">
+					<input
+						aria-label="Tên đầu vào"
+						placeholder="so_ngay"
+						maxlength="64"
+						value={f.name}
+						on:input={(e) => setField(i, { name: e.currentTarget.value.trim() })}
+					/>
+					<select
+						aria-label="Kiểu đầu vào"
+						value={f.type}
+						on:change={(e) => setField(i, { type: e.currentTarget.value as McpField['type'] })}
+					>
+						{#each Object.entries(fieldTypes) as [type, t]}<option value={type}>{t.name}</option
+							>{/each}
+					</select>
+				</div>
+				<input
+					aria-label="Ý nghĩa của đầu vào"
+					placeholder="Ý nghĩa, ví dụ: số ngày cần xem"
+					value={f.note ?? ''}
+					on:input={(e) => setField(i, { note: e.currentTarget.value || undefined })}
+				/>
+				<div class="actions">
+					<label class="check"
+						><input
+							type="checkbox"
+							checked={!f.optional}
+							on:change={(e) => setField(i, { optional: !e.currentTarget.checked || undefined })}
+						/> Bắt buộc</label
+					>
+					<button
+						type="button"
+						on:click={() => setFields((data.mcp?.fields ?? []).filter((_, j) => j !== i))}
+						>Xóa đầu vào</button
+					>
+				</div>
+			</div>
+		{:else}
+			<label
+				>Nội dung AI gửi vào<input
+					placeholder="Ví dụ: số ngày cần xem, chỉ ghi số"
+					value={data.mcp.message ?? ''}
+					on:input={(e) => mcp({ message: e.currentTarget.value || undefined })}
+				/></label
+			>
+			<small>AI gửi một đoạn chữ, như khi bạn nhắn tin cho luồng.</small>
+		{/each}
+		<div class="actions">
+			<button
+				type="button"
+				on:click={() => setFields([...(data.mcp?.fields ?? []), { name: '', type: 'text' }])}
+				>＋ Thêm đầu vào có tên</button
+			>
+		</div>
+		{#if data.mcp.fields?.length}<small
+				>Dùng {'{{ $json.' + (data.mcp.fields[0].name || 'tên') + ' }}'} ở các bước sau. Tin nhắn và lịch
+				không có các đầu vào này.</small
+			>{/if}
+		<small
+			>Lấy địa chỉ và khóa ở nút “Kết nối MCP” ngoài danh sách. Ứng dụng AI đọc được kết quả của
+			luồng.</small
+		>
+	{/if}
+	{#if !$resources.access.webhook}<small
+			>Quản trị viên chưa cho phép tài khoản này nhận yêu cầu từ bên ngoài.</small
+		>{/if}
+</fieldset>
 
 <style>
 	.schedule {
@@ -159,7 +255,14 @@
 	}
 	.actions {
 		display: flex;
+		align-items: center;
 		gap: 8px;
+	}
+	.field {
+		display: grid;
+		gap: 6px;
+		padding-bottom: 8px;
+		border-bottom: 1px solid #8884;
 	}
 	.pair {
 		display: grid;

@@ -3,6 +3,7 @@
 import json
 import time
 import unittest
+from contextlib import asynccontextmanager
 
 from open_webui.utils import workflow_engine as engine
 from open_webui.utils.workflow_engine import (
@@ -11,6 +12,7 @@ from open_webui.utils.workflow_engine import (
     Scope,
     WorkflowError,
     check,
+    fit_arguments,
     render,
     render_url,
     resolve,
@@ -54,6 +56,16 @@ class Fake:
     async def code(self, code, inputs, prints):
         prints.append('log')
         return eval(code, {}, inputs)
+
+    @asynccontextmanager
+    async def mcp(self, server):
+        async def call(tool, arguments):
+            self.called.append((server, tool, arguments))
+            if arguments.get('fail'):
+                raise WorkflowError('tool failed')
+            return [{'n': 1}, {'n': 2}] if tool == 'many' else f'{tool} ok'
+
+        yield call
 
     async def subflow(self, id, items, depth):
         return [{'from': id, 'count': len(items)}]
@@ -356,6 +368,51 @@ class WorkflowTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(WorkflowError):
                 await self.run_flow(line(send={**step, **wrong}), {'day': 1, 'text': 'a'}, services=fake)
         self.assertEqual(len(fake.requests), 1)
+
+    async def test_mcp_fills_arguments_for_every_item(self):
+        fake = Fake()
+        arguments = {'q': '{{ $json.name }}', 'max': '{{ $json.n }}', 'filter': '{"in": "{{ $json.name }}"}'}
+        step = {'kind': 'mcp', 'server': 'server:mcp:shop', 'tool': 'find', 'arguments': arguments}
+        found = await self.run_flow(line(m=step), {'name': 'a"b', 'n': 1}, {'name': 'c', 'n': 2}, services=fake)
+        self.assertEqual(found, ['find ok', 'find ok'])
+        self.assertEqual(
+            fake.called,
+            [
+                ('server:mcp:shop', 'find', {'q': 'a"b', 'max': 1, 'filter': {'in': 'a"b'}}),
+                ('server:mcp:shop', 'find', {'q': 'c', 'max': 2, 'filter': {'in': 'c'}}),
+            ],
+        )
+        many = {**step, 'tool': 'many', 'arguments': {}}
+        self.assertEqual(await self.run_flow(line(m=many), 'x'), [{'n': 1}, {'n': 2}])
+        failing = {**step, 'arguments': {'fail': 'yes'}, 'onError': 'continue'}
+        self.assertEqual(await self.run_flow(line(m=failing), 'x'), [{'error': 'tool failed', 'input': 'x'}])
+        with self.assertRaisesRegex(WorkflowError, 'Chọn công cụ MCP'):
+            check(line(m={'kind': 'mcp', 'server': 'server:mcp:shop'}))
+
+    def test_arguments_take_the_types_a_tool_asks_for(self):
+        optional = {'anyOf': [{'type': 'integer'}, {'type': 'null'}]}
+        schema = {
+            'type': 'object',
+            'properties': {
+                'q': {'type': 'string'},
+                'max': optional,
+                'on': {'type': 'boolean'},
+                'tags': {'type': 'array', 'items': {'type': 'string'}},
+                'any': {},
+            },
+            'required': ['q'],
+        }
+        typed = {'q': 30, 'max': '5', 'on': 'true', 'tags': '["a"]', 'any': '7'}
+        self.assertEqual(
+            fit_arguments(typed, schema), {'q': '30', 'max': 5, 'on': True, 'tags': ['a'], 'any': '7'}
+        )
+        self.assertEqual(fit_arguments({'q': '', 'max': '', 'on': None}, schema), {'q': ''})
+        for wrong in ({}, {'q': None}, {'q': 'a', 'max': 'nhiều'}, {'q': 'a', 'tags': '[1]'}):
+            with self.assertRaises(Refused, msg=wrong):
+                fit_arguments(wrong, schema)
+        # A schema that points elsewhere, or is broken, is left to the tool's own server.
+        self.assertEqual(fit_arguments({'a': 'x'}, {'properties': {'a': {'$ref': 'http://127.0.0.1/x'}}}), {'a': 'x'})
+        self.assertEqual(fit_arguments({'a': 'x'}, {'type': 5}), {'a': 'x'})
 
 
 if __name__ == '__main__':

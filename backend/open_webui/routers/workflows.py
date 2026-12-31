@@ -18,6 +18,8 @@ from open_webui.models.users import Users
 from open_webui.models.workflows import (
     CredentialModel,
     WorkflowCredentials,
+    WorkflowKeyModel,
+    WorkflowKeys,
     WorkflowModel,
     WorkflowRunModel,
     WorkflowRuns,
@@ -28,6 +30,7 @@ from open_webui.utils.auth import get_verified_user
 from open_webui.utils.rate_limit import RateLimiter
 from open_webui.utils.recurrence import localize_rrule, validate_rrule
 from open_webui.utils.workflow_engine import ADDRESS, Execution, WorkflowError, check, clean
+from open_webui.utils.workflow_mcp import MCPResponse, check_mcp, describe, tools_of
 from open_webui.utils.workflows import (
     RUN_TIMEOUT,
     ServerServices,
@@ -48,9 +51,11 @@ router = APIRouter()
 MAX_WORKFLOW_BYTES = 1024 * 1024
 MAX_HOOK_BYTES = 1024 * 1024
 MAX_MANUAL_RUNS = 5  # of one user at the same time, on this server
+MAX_KEYS = 20
 WORKFLOW_ID = r'^[\w-]{1,64}$'
 
 hook_limiter = RateLimiter(30, 60)
+mcp_limiter = RateLimiter(240, 60)
 manual_runs: Counter[str] = Counter()
 
 
@@ -110,14 +115,17 @@ async def check_triggers(data: dict, user) -> Optional[int]:
     """Whether the workflow can run on its own now. Returns when its schedule next starts it."""
     from open_webui.routers.automations import check_automation_limits
 
+    trigger = trigger_of(data)
     try:
         check(data)
+        if trigger.get('mcp'):
+            check_mcp(trigger['mcp'])
     except WorkflowError as e:
         raise HTTPException(400, str(e)) from None
-    trigger = trigger_of(data)
-    if not trigger.get('schedule') and not trigger.get('webhook'):
-        raise HTTPException(400, 'Thêm lịch chạy hoặc webhook ở bước kích hoạt trước khi bật luồng.')
-    if not await (can_receive_webhooks if trigger.get('webhook') else can_schedule)(user):
+    called = trigger.get('webhook') or trigger.get('mcp')
+    if not trigger.get('schedule') and not called:
+        raise HTTPException(400, 'Thêm lịch chạy, webhook hoặc MCP ở bước kích hoạt trước khi bật luồng.')
+    if not await (can_receive_webhooks if called else can_schedule)(user):
         raise HTTPException(403, 'Quản trị viên chưa cho phép tài khoản này chạy luồng tự động.')
     if not trigger.get('schedule'):
         return None
@@ -142,7 +150,7 @@ async def save_workflow(id: str, form_data: WorkflowForm, user=Depends(get_workf
     workflow = await Workflows.get(id)
     if workflow and workflow.user_id != user.id:
         raise HTTPException(404, ERROR_MESSAGES.NOT_FOUND)
-    # Saving changes what the schedule and webhook run, so a workflow that is on must stay able to run.
+    # Saving changes what the schedule, webhook and MCP calls run, so a workflow that is on must stay able to run.
     next_run_at = await check_triggers(data, user) if workflow and workflow.is_active else None
     return respond(await Workflows.save(id, user.id, form_data.name.strip(), data, next_run_at))
 
@@ -345,6 +353,59 @@ async def update_credential(id: str, form_data: CredentialForm, user=Depends(get
 async def delete_credential(id: str, user=Depends(get_workflow_user)) -> bool:
     await WorkflowCredentials.delete(id, user.id)
     return True
+
+
+# MCP
+
+
+class KeyForm(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+@router.get('/mcp/connection')
+async def get_mcp_connection(request: Request, user=Depends(get_workflow_user)):
+    """Where AI apps connect, the keys they sign in with, and the workflows they find there."""
+    tools = tools_of(await Workflows.list_by_user(user.id))
+    return {
+        # The browser picks: behind a proxy the server may not know the address people use.
+        'site': (await Config.get('webui.url') or '').rstrip('/'),
+        'server': str(request.base_url).rstrip('/'),
+        'path': '/api/v1/workflows/mcp',
+        'allowed': await can_receive_webhooks(user),
+        'keys': await WorkflowKeys.list_by_user(user.id),
+        'tools': [
+            {'id': workflow.id, 'name': name, 'title': workflow.name, 'description': describe(name, workflow).description}
+            for name, workflow in tools.items()
+        ],
+    }
+
+
+@router.post('/mcp/keys')
+async def create_mcp_key(form_data: KeyForm, user=Depends(get_workflow_user)):
+    if not await can_receive_webhooks(user):
+        raise HTTPException(403, 'Quản trị viên chưa cho phép tài khoản này nhận yêu cầu từ bên ngoài.')
+    if len(await WorkflowKeys.list_by_user(user.id)) >= MAX_KEYS:
+        raise HTTPException(400, f'Mỗi tài khoản có tối đa {MAX_KEYS} khóa. Xóa bớt khóa không còn dùng.')
+    model, key = await WorkflowKeys.create(user.id, form_data.name.strip() or 'MCP')
+    return JSONResponse({**model.model_dump(), 'key': key}, headers={'Cache-Control': 'no-store'})
+
+
+@router.delete('/mcp/keys/{id}')
+async def delete_mcp_key(id: str, user=Depends(get_workflow_user)) -> bool:
+    await WorkflowKeys.delete(id, user.id)
+    return True
+
+
+@router.post('/mcp')
+async def serve_mcp(request: Request):
+    """The MCP server of whoever the key belongs to. A session of the site does not open it."""
+    scheme, _, key = request.headers.get('authorization', '').partition(' ')
+    user_id = await WorkflowKeys.use(key.strip()) if scheme.lower() == 'bearer' and key.strip() else None
+    if not user_id or not await can_receive_webhooks(await Users.get_user_by_id(user_id)):
+        raise HTTPException(401, 'Khóa MCP không hợp lệ.', headers={'WWW-Authenticate': 'Bearer'})
+    if await mcp_limiter.is_limited(getattr(request.app.state, 'redis', None), f'workflow-mcp:{user_id}'):
+        raise HTTPException(429)
+    return MCPResponse(request.app, user_id)
 
 
 # Webhook

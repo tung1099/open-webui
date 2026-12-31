@@ -46,6 +46,12 @@
 					keys: 'gửi email mail thư gmail smtp send word báo cáo'
 				},
 				{
+					title: 'Công cụ MCP',
+					step: { kind: 'mcp', label: 'Công cụ MCP' },
+					note: 'Gọi một công cụ của máy chủ MCP bên ngoài.',
+					keys: 'mcp công cụ tool máy chủ server deepwiki connector'
+				},
+				{
 					title: 'Luồng con',
 					step: { kind: 'subflow', label: 'Luồng con' },
 					note: 'Chạy một luồng đã lưu và nhận kết quả.',
@@ -164,6 +170,13 @@
 			note: 'Chạy khi hệ thống khác gửi yêu cầu HTTP.',
 			keys: 'webhook http nhận yêu cầu api',
 			step: { label: 'Webhook', webhook: { method: 'POST', respond: 'now' } }
+		},
+		{
+			title: 'MCP',
+			icon: '✦',
+			note: 'Chạy khi Claude, Cursor hoặc ứng dụng AI khác gọi.',
+			keys: 'mcp claude cursor ai công cụ tool gọi agent',
+			step: { label: 'MCP', mcp: { description: '' } }
 		}
 	];
 	$: shown = groups
@@ -177,7 +190,9 @@
 	<strong>{first ? 'Bắt đầu luồng bằng cách nào?' : 'Thêm node'}</strong>
 	{#if !first}<button aria-label="Đóng thư viện node" on:click={close}>×</button>{/if}
 </header>
-<p>{first ? 'Chọn bước kích hoạt. Có thể bật thêm lịch và webhook sau.' : 'Chèn sau ' + anchor}</p>
+<p>
+	{first ? 'Chọn bước kích hoạt. Có thể bật thêm lịch, webhook và MCP sau.' : 'Chèn sau ' + anchor}
+</p>
 <input
 	type="search"
 	aria-label="Tìm node"

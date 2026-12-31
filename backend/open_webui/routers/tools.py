@@ -305,7 +305,16 @@ async def get_tool_specs(request: Request, id: str, user=Depends(get_verified_us
                 raise HTTPException(status_code=404, detail='Tool not found')
             client, specs = result
             try:
-                return {'specs': [{'name': spec['name'], 'description': spec.get('description', '')} for spec in specs]}
+                return {
+                    'specs': [
+                        {
+                            'name': spec['name'],
+                            'description': spec.get('description', ''),
+                            'parameters': spec.get('parameters') or {},
+                        }
+                        for spec in specs
+                    ]
+                }
             finally:
                 await client.disconnect()
     except HTTPException:

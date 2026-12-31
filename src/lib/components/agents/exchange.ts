@@ -89,11 +89,19 @@ const list =
 	(check: Check): Check =>
 	(v) =>
 		Array.isArray(v) && v.length <= 100 && v.every(check);
+const texts: Check = (v) =>
+	!!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(text);
 const operator = one(...Object.keys(operators));
 const checks: Partial<Record<keyof Step, Check>> = {
 	schedule: text,
 	message: text,
 	webhook: record({ method: one(...methods), respond: one('now', 'end') }),
+	mcp: record({
+		description: text,
+		message: (v) => v === undefined || text(v),
+		fields: (v) =>
+			v === undefined || list(record({ name: text, type: one('text', 'number', 'flag') }))(v)
+	}),
 	source: one('weather', 'air'),
 	skill: text,
 	model: text,
@@ -101,7 +109,8 @@ const checks: Partial<Record<keyof Step, Check>> = {
 	json: flag,
 	method: one(...methods),
 	url: text,
-	headers: (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(text),
+	headers: texts,
+	arguments: texts,
 	body: text,
 	code: text,
 	conditions: list(record({ left: text, op: operator, right: text })),
@@ -135,7 +144,7 @@ const checks: Partial<Record<keyof Step, Check>> = {
 };
 /** The settings a step of each kind keeps. Tools and credentials are left out: a file must not pick them. */
 const settings: Record<Kind, (keyof Step)[]> = {
-	input: ['schedule', 'message', 'webhook'],
+	input: ['schedule', 'message', 'webhook', 'mcp'],
 	tool: ['source'],
 	skill: ['skill'],
 	ai: ['model', 'prompt', 'json'],
@@ -152,6 +161,7 @@ const settings: Record<Kind, (keyof Step)[]> = {
 	subflow: ['workflow'],
 	mail: ['query', 'hours', 'count', 'together'],
 	sendmail: ['to', 'subject', 'value', 'word'],
+	mcp: ['arguments'],
 	stop: ['value'],
 	output: ['value'],
 	note: ['value', 'width', 'height']

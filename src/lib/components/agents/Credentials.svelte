@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import {
 		deleteCredential,
 		saveCredential,
@@ -7,6 +6,7 @@
 		type CredentialForm
 	} from '$lib/apis/workflows';
 	import { getAccessToken } from '$lib/stores/session';
+	import Dialog from './Dialog.svelte';
 	export let credentials: Credential[];
 	export let changed: () => Promise<void>;
 	export let close: () => void;
@@ -17,8 +17,6 @@
 		query: { name: 'Tham số URL', key: 'Tên tham số', value: 'Giá trị' },
 		gmail: { name: 'Gmail', key: 'Địa chỉ Gmail', value: 'Mật khẩu ứng dụng' }
 	};
-	let dialog: HTMLDialogElement;
-	onMount(() => dialog.showModal());
 	const empty = (): CredentialForm => ({
 		name: '',
 		type: 'bearer',
@@ -45,15 +43,7 @@
 	}
 </script>
 
-<dialog
-	bind:this={dialog}
-	aria-label="Khóa truy cập"
-	on:cancel|preventDefault={close}
-	on:click={(e) => e.target === dialog && close()}
->
-	<header>
-		<strong>Khóa truy cập</strong><button aria-label="Đóng" on:click={close}>✕</button>
-	</header>
+<Dialog title="Khóa truy cập" {close}>
 	<p>
 		Khóa được mã hóa trên máy chủ và chỉ gửi tới tên miền bạn chọn. Sau khi lưu, không ai xem lại
 		được giá trị, kể cả bạn.
@@ -143,92 +133,4 @@
 			}}>＋ Thêm khóa</button
 		>
 	{/if}
-</dialog>
-
-<style>
-	dialog {
-		margin: auto;
-		width: min(480px, 94vw);
-		max-height: 88vh;
-		overflow: auto;
-		padding: 18px;
-		border-radius: 14px;
-		background: #fff;
-		color: #24243a;
-		font-size: 14px;
-	}
-	:global(.dark) dialog {
-		background: #1d1e26;
-		color: #ececf4;
-	}
-	:global(.dark) option {
-		background: #25262f;
-	}
-	dialog::backdrop {
-		background: #0b0b1499;
-	}
-	header,
-	footer,
-	li {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	header strong,
-	li span {
-		flex: 1;
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-	footer {
-		justify-content: flex-end;
-	}
-	form {
-		display: grid;
-		gap: 12px;
-	}
-	label {
-		display: grid;
-		gap: 5px;
-		font-weight: 600;
-		font-size: 13px;
-	}
-	input,
-	select {
-		padding: 8px 10px;
-		border: 1px solid #8886;
-		border-radius: 8px;
-		background: transparent;
-		font-weight: 400;
-	}
-	p,
-	small {
-		opacity: 0.75;
-		line-height: 1.5;
-		margin: 8px 0;
-	}
-	small {
-		display: block;
-		margin: 0;
-	}
-	li {
-		padding: 8px 0;
-		border-bottom: 1px solid #8883;
-	}
-	ul {
-		margin-bottom: 14px;
-	}
-	button {
-		padding: 7px 12px;
-		border-radius: 8px;
-		background: #8461ed20;
-	}
-	.primary {
-		background: #6546ce;
-		color: #fff;
-	}
-	.error {
-		color: #d75249;
-		opacity: 1;
-	}
-</style>
+</Dialog>

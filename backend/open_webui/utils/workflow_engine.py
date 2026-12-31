@@ -11,9 +11,14 @@ import re
 import time
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
+
+from jsonschema import Draft202012Validator, SchemaError
+from referencing import Registry
+from referencing.exceptions import Unresolvable
 
 KINDS = {
     'input',
@@ -32,6 +37,7 @@ KINDS = {
     'subflow',
     'mail',
     'sendmail',
+    'mcp',
     'stop',
     'output',
     'note',
@@ -180,6 +186,52 @@ def render_json(template: str | None, scope: Scope) -> str:
         return text[1:-1] if isinstance(value, str) else text
 
     return render(template, scope, form)
+
+
+# Tool arguments
+
+
+def _types_of(schema: Any) -> set[str]:
+    """The JSON types a property allows. Empty when its schema does not say."""
+    if not isinstance(schema, dict):
+        return set()
+    if isinstance(allowed := schema.get('type'), (str, list)):
+        return {allowed} if isinstance(allowed, str) else set(allowed)
+    choices = [_types_of(choice) for choice in schema.get('anyOf') or schema.get('oneOf') or []]
+    return set().union(*choices) if all(choices) else set()
+
+
+def fit_arguments(arguments: dict, schema: dict) -> dict:
+    """Give arguments the types a tool asks for: what is typed into a form is text. Empty optional ones are not sent."""
+    properties, required = schema.get('properties') or {}, schema.get('required') or []
+    fitted = {}
+    for name, value in arguments.items():
+        types = _types_of(properties.get(name))
+        if value is None or value == '':
+            if name not in required:
+                continue
+            if value is None or types and 'string' not in types:
+                raise Refused(f'Điền tham số bắt buộc “{name}”.')
+        if types and 'string' not in types and isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                pass
+        elif types and types <= {'string', 'null'} and not isinstance(value, str):
+            value = to_text(value)
+        fitted[name] = value
+    if missing := [name for name in required if name not in fitted]:
+        raise Refused(f'Điền tham số bắt buộc “{missing[0]}”.')
+    try:
+        # The schema comes from another server. An empty registry keeps it from making this one fetch anything.
+        Draft202012Validator.check_schema(schema)
+        problem = next(Draft202012Validator(schema, registry=Registry()).iter_errors(fitted), None)
+    except (SchemaError, Unresolvable, re.error):
+        problem = None  # The tool's own server checks them.
+    if problem:
+        where = '.'.join(str(part) for part in problem.absolute_path)
+        raise Refused(f'Tham số {f"“{where}” " if where else ""}không hợp lệ: {problem.message[:300]}')
+    return fitted
 
 
 # Conditions
@@ -367,6 +419,7 @@ def check(workflow: dict) -> Graph:
             'http': ('url', 'Nhập URL'),
             'code': ('code', 'Nhập mã'),
             'subflow': ('workflow', 'Chọn luồng con'),
+            'mcp': ('tool', 'Chọn công cụ MCP'),
         }.get(data['kind'])
         if needed and not data.get('disabled') and not str(data.get(needed[0]) or '').strip():
             raise WorkflowError(f'{needed[1]} cho bước “{data["label"]}”.')
@@ -392,6 +445,9 @@ class Services(Protocol):
 
     async def read_mail(self, query: str, limit: int, credential: str | None) -> tuple[list[dict], int]:
         """The newest messages a search finds, and how many it found."""
+
+    def mcp(self, server: str) -> AbstractAsyncContextManager[Callable[[str, dict], Awaitable[Any]]]:
+        """Calls tools of an MCP server, by name and with arguments, over one connection."""
 
     async def send_mail(self, mail: dict, credential: str | None) -> list[str]:
         """Send {to, subject, text, word}. Returns who it went to: the mailbox itself when `to` is empty."""
@@ -872,6 +928,26 @@ class _Step:
             return [{'to': sent_to, 'subject': subject, 'sent_at': datetime.now().astimezone().isoformat(timespec='seconds')}]
 
         return await self.each(send)
+
+    async def _mcp(self):
+        if not (tool := self.data.get('tool')):
+            raise Refused('Chọn công cụ MCP.')
+
+        def argument(template: str, scope: Scope) -> Any:
+            template = template.strip()
+            if template[:1] in ('{', '[') and not template.startswith('{{'):
+                return parse_json(render_json(template, scope))
+            return render_value(template, scope)
+
+        async with self.services.mcp(self.data.get('server') or '') as use:
+
+            async def call(scope: Scope) -> list:
+                templates = self.data.get('arguments') or {}
+                arguments = {name: argument(str(template), scope) for name, template in templates.items()}
+                self.details.append({'tool': tool, 'arguments': arguments})
+                return spread(clean(await use(tool, arguments)))
+
+            return await self.each(call)
 
     async def _ai(self):
         data, skills = self.data, self.skills

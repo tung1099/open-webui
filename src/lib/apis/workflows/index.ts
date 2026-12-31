@@ -17,7 +17,7 @@ export type WorkflowAccess = { schedule: boolean; webhook: boolean };
 export type WorkflowRunSummary = {
 	id: string;
 	workflow_id: string;
-	trigger: 'schedule' | 'webhook' | 'error';
+	trigger: 'schedule' | 'webhook' | 'mcp' | 'error';
 	status: 'running' | 'success' | 'error';
 	error: string | null;
 	started_at: number;
@@ -33,6 +33,18 @@ export type Credential = {
 	name: string;
 	type: 'bearer' | 'header' | 'basic' | 'query' | 'gmail';
 	domain: string;
+};
+export type McpKey = { id: string; name: string; created_at: number; last_used_at: number | null };
+export type McpConnection = {
+	/** The site's configured address, or empty. */
+	site: string;
+	/** The address the server itself was reached at. */
+	server: string;
+	path: string;
+	allowed: boolean;
+	keys: McpKey[];
+	/** The workflows an AI app can call now. */
+	tools: { id: string; name: string; title: string; description: string }[];
 };
 export type CredentialForm = Omit<Credential, 'id'> & { key: string; value: string };
 
@@ -127,3 +139,10 @@ export const runWorkflow = async (
 		}
 	}
 };
+
+export const getMcpConnection = (token: string): Promise<McpConnection> =>
+	call(token, 'GET', '/mcp/connection');
+export const createMcpKey = (token: string, name: string): Promise<McpKey & { key: string }> =>
+	call(token, 'POST', '/mcp/keys', { name });
+export const deleteMcpKey = (token: string, id: string): Promise<boolean> =>
+	call(token, 'DELETE', `/mcp/keys/${at(id)}`);

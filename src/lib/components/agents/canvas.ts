@@ -45,6 +45,8 @@ export type ResourceContext = {
 	resources: Readable<Resources>;
 	manageKeys: () => void;
 	renewHook: () => void;
+	/** Only for an admin: MCP servers are shared by the whole site. */
+	addServer?: () => void;
 };
 export const looks: Record<Kind, { icon: string; color: string; name: string }> = {
 	input: { icon: '↗', color: '#059669', name: 'Kích hoạt' },
@@ -64,6 +66,7 @@ export const looks: Record<Kind, { icon: string; color: string; name: string }> 
 	subflow: { icon: '⧉', color: '#c2410c', name: 'Luồng con' },
 	mail: { icon: '✉', color: '#dc2626', name: 'Đọc email' },
 	sendmail: { icon: '➤', color: '#2563eb', name: 'Gửi email' },
+	mcp: { icon: '✦', color: '#9333ea', name: 'Công cụ MCP' },
 	stop: { icon: '⊘', color: '#dc2626', name: 'Dừng và báo lỗi' },
 	output: { icon: '◎', color: '#0284c7', name: 'Kết quả' },
 	note: { icon: '✐', color: '#a16207', name: 'Ghi chú' }

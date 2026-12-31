@@ -1,6 +1,8 @@
 """Agent Workspace workflows, their background runs, and the keys their HTTP steps sign in with."""
 
+import hashlib
 import logging
+import secrets
 import time
 from typing import Any, Literal, Optional
 from uuid import uuid4
@@ -26,7 +28,7 @@ class Workflow(Base):
     user_id = Column(Text, nullable=False)
     name = Column(Text, nullable=False)
     data = Column(JSON, nullable=False)  # {nodes, edges, template, settings}
-    # Whether its schedule and webhook start runs.
+    # Whether its schedule, webhook and MCP calls start runs.
     is_active = Column(Boolean, nullable=False, default=False)
     webhook_token = Column(Text, nullable=True)
     next_run_at = Column(BigInteger, nullable=True)  # nanoseconds
@@ -45,7 +47,7 @@ class WorkflowRun(Base):
     id = Column(Text, primary_key=True)
     workflow_id = Column(Text, nullable=False)
     user_id = Column(Text, nullable=False)
-    trigger = Column(Text, nullable=False)  # schedule | webhook | error
+    trigger = Column(Text, nullable=False)  # schedule | webhook | mcp | error
     status = Column(Text, nullable=False)  # running | success | error
     input = Column(JSON, nullable=True)
     answer = Column(Text, nullable=True)
@@ -70,6 +72,24 @@ class WorkflowCredential(Base):
     updated_at = Column(BigInteger, nullable=False)
 
     __table_args__ = (Index('ix_agent_workflow_credential_user_id', 'user_id'),)
+
+
+class WorkflowKey(Base):
+    """What an AI app signs in with to call its owner's workflows over MCP, and to do nothing else."""
+
+    __tablename__ = 'agent_workflow_key'
+
+    id = Column(Text, primary_key=True)
+    user_id = Column(Text, nullable=False)
+    name = Column(Text, nullable=False)
+    hash = Column(Text, nullable=False)  # SHA-256 of the key, which is random and shown only once
+    created_at = Column(BigInteger, nullable=False)
+    last_used_at = Column(BigInteger, nullable=True)
+
+    __table_args__ = (
+        Index('ix_agent_workflow_key_user_id', 'user_id'),
+        Index('ix_agent_workflow_key_hash', 'hash', unique=True),
+    )
 
 
 class WorkflowModel(BaseModel):
@@ -115,6 +135,15 @@ class CredentialModel(BaseModel):
     type: Literal['bearer', 'header', 'basic', 'query', 'gmail']
     domain: str
     updated_at: int
+
+
+class WorkflowKeyModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    created_at: int
+    last_used_at: Optional[int] = None
 
 
 class WorkflowsTable:
@@ -326,6 +355,51 @@ class WorkflowCredentialsTable:
             await db.commit()
 
 
+class WorkflowKeysTable:
+    async def list_by_user(self, user_id: str) -> list[WorkflowKeyModel]:
+        async with get_async_db_context() as db:
+            rows = await db.scalars(
+                select(WorkflowKey)
+                .where(WorkflowKey.user_id == user_id)
+                .order_by(WorkflowKey.created_at, WorkflowKey.id)
+            )
+            return [WorkflowKeyModel.model_validate(row) for row in rows]
+
+    async def create(self, user_id: str, name: str) -> tuple[WorkflowKeyModel, str]:
+        """Returns the key itself too. It cannot be read again."""
+        key = 'agent_' + secrets.token_urlsafe(32)
+        async with get_async_db_context() as db:
+            row = WorkflowKey(
+                id=str(uuid4()), user_id=user_id, name=name, hash=self._hash(key), created_at=int(time.time())
+            )
+            db.add(row)
+            await db.commit()
+            return WorkflowKeyModel.model_validate(row), key
+
+    async def use(self, key: str) -> Optional[str]:
+        """The id of the user the key belongs to."""
+        now = int(time.time())
+        async with get_async_db_context() as db:
+            row = await db.scalar(select(WorkflowKey).where(WorkflowKey.hash == self._hash(key)))
+            if not row:
+                return None
+            user_id = row.user_id
+            if now - (row.last_used_at or 0) >= 60:
+                row.last_used_at = now
+                await db.commit()
+            return user_id
+
+    async def delete(self, id: str, user_id: str) -> None:
+        async with get_async_db_context() as db:
+            await db.execute(delete(WorkflowKey).where(WorkflowKey.id == id, WorkflowKey.user_id == user_id))
+            await db.commit()
+
+    @staticmethod
+    def _hash(key: str) -> str:
+        return hashlib.sha256(key.encode()).hexdigest()
+
+
 Workflows = WorkflowsTable()
 WorkflowRuns = WorkflowRunsTable()
+WorkflowKeys = WorkflowKeysTable()
 WorkflowCredentials = WorkflowCredentialsTable()

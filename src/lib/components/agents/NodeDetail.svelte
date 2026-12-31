@@ -78,7 +78,7 @@
 			</h4>
 			{#if notice}<p class="error" role="alert">{notice}</p>{/if}
 			{#if pinned}<p>
-					📌 Khi chạy từ trình soạn, bước này dùng đầu ra đã ghim. Lịch và webhook bỏ qua ghim.
+					📌 Khi chạy từ trình soạn, bước này dùng đầu ra đã ghim. Lịch, webhook và MCP bỏ qua ghim.
 				</p>
 				<button on:click={() => change({ pin: undefined })}>Bỏ ghim</button>
 			{:else if canPin && !busy && event?.status === 'success' && result?.length}<button

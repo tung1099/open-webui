@@ -4,7 +4,8 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -17,13 +18,23 @@ from open_webui.utils import workflow_mail
 from open_webui.utils.access_control import has_permission
 from open_webui.utils.auth import get_verified_user_by_id, is_verified_user
 from open_webui.utils.recurrence import next_run_ns
-from open_webui.utils.workflow_engine import MAX_TRACE_EVENTS, Execution, Refused, WorkflowError, to_text
+from open_webui.utils.workflow_engine import (
+    MAX_TRACE_EVENTS,
+    Execution,
+    Refused,
+    WorkflowError,
+    fit_arguments,
+    to_text,
+)
 
 log = logging.getLogger(__name__)
 
 RUN_TIMEOUT = 3600
 HTTP_TIMEOUT = 120
 HTTP_MAX_BYTES = 10 * 1024 * 1024
+MCP_TIMEOUT = 600
+MCP_MAX_CHARS = 10_000_000
+MCP_PREFIX = 'server:mcp:'
 CODE_MAX_MEMORY = 256 * 1024 * 1024
 STORED_TRACE_CHARS = 5_000_000
 
@@ -31,10 +42,11 @@ STORED_TRACE_CHARS = 5_000_000
 _background: set[asyncio.Task] = set()
 
 
-def in_background(coroutine) -> None:
+def in_background(coroutine) -> asyncio.Task:
     task = asyncio.create_task(coroutine)
     _background.add(task)
     task.add_done_callback(_background.discard)
+    return task
 
 
 # Who may do what
@@ -66,7 +78,7 @@ async def can_receive_webhooks(user) -> bool:
 
 
 def trigger_of(data: dict) -> dict:
-    """The settings of the trigger step: {schedule?: rrule, webhook?: {get, respond}, message?}."""
+    """The settings of the trigger step: {schedule?: rrule, webhook?: {method, respond}, mcp?, message?}."""
     return next((n['data'] for n in data.get('nodes', []) if n.get('data', {}).get('kind') == 'input'), {})
 
 
@@ -123,13 +135,11 @@ class ServerServices:
             content = ''.join(part.get('text') or '' for part in content if isinstance(part, dict))
         return {'content': content, 'tool_calls': message.get('tool_calls'), 'usage': data.get('usage')}
 
-    async def load_tools(self, ids: list[str]) -> dict[str, dict]:
-        from open_webui.utils.middleware import process_tool_result  # noqa: F401  (loaded before tools need it)
+    async def _tool_context(self) -> dict:
         from open_webui.utils.oauth import get_system_oauth_token
-        from open_webui.utils.tools import call_tool_source, connect_mcp_server, get_tools
 
         request = await self._request()
-        extra = {
+        return {
             '__user__': self.user.model_dump(),
             '__request__': request,
             '__metadata__': {},
@@ -137,6 +147,71 @@ class ServerServices:
             '__event_call__': None,
             '__oauth_token__': await get_system_oauth_token(request, self.user),
         }
+
+    async def _connect_mcp(self, id: str, extra: dict) -> tuple:
+        """The connected client of an MCP server the owner may use, and the specs of its tools."""
+        from open_webui.utils.tools import connect_mcp_server
+
+        server = id.removeprefix(MCP_PREFIX)
+        try:
+            connected = await connect_mcp_server(extra['__request__'], server, self.user, extra)
+        except HTTPException:
+            raise WorkflowError(
+                f'Máy chủ MCP “{server}” cần bạn đăng nhập. Kết nối máy chủ này trong khung chat rồi chạy lại.'
+            ) from None
+        except Exception as e:
+            # The message can hold the address, and with it a key.
+            log.debug('Workflow could not reach MCP server %s', server, exc_info=True)
+            while isinstance(e, BaseExceptionGroup):
+                e = e.exceptions[0]
+            status = getattr(getattr(e, 'response', None), 'status_code', None)
+            raise WorkflowError(
+                f'Không kết nối được máy chủ MCP “{server}” ({f"HTTP {status}" if status else type(e).__name__}). '
+                'Kiểm tra địa chỉ và khóa.'
+            ) from None
+        if not connected:
+            raise WorkflowError(
+                f'Không dùng được máy chủ MCP “{server}”. Máy chủ đã bị xóa, bị tắt hoặc bạn chưa có quyền.'
+            )
+        return connected
+
+    @asynccontextmanager
+    async def mcp(self, server: str) -> AsyncIterator[Callable[[str, dict], Awaitable[Any]]]:
+        client, schemas = None, {}
+
+        async def call(tool: str, arguments: dict) -> Any:
+            nonlocal client, schemas
+            if not await get_verified_user_by_id(self.user.id):
+                raise WorkflowError('Tài khoản sở hữu luồng không còn quyền chạy.')
+            # Connecting here lets the step's retries and error settings cover it.
+            if not client:
+                client, specs = await self._connect_mcp(server, await self._tool_context())
+                schemas = {spec['name']: spec.get('parameters') or {} for spec in specs}
+            if tool not in schemas:
+                raise Refused(f'Máy chủ MCP không còn công cụ “{tool}”. Chọn lại công cụ.')
+            arguments = fit_arguments(arguments, schemas[tool])
+            try:
+                async with asyncio.timeout(MCP_TIMEOUT):
+                    result = await client.call_tool_raw(tool, arguments)
+            except TimeoutError:
+                raise WorkflowError(f'Công cụ “{tool}” không trả lời trong {MCP_TIMEOUT // 60} phút.') from None
+            except Exception as e:
+                log.debug('MCP tool %s failed', tool, exc_info=True)
+                raise WorkflowError(f'Không gọi được công cụ “{tool}”: {str(e)[:500] or type(e).__name__}') from None
+            return read_mcp_result(tool, result)
+
+        try:
+            yield call
+        finally:
+            if client:
+                await client.disconnect()
+
+    async def load_tools(self, ids: list[str]) -> dict[str, dict]:
+        from open_webui.utils.middleware import process_tool_result  # noqa: F401  (loaded before tools need it)
+        from open_webui.utils.tools import call_tool_source, get_tools
+
+        extra = await self._tool_context()
+        request = extra['__request__']
 
         def caller(source: dict):
             async def call(arguments: dict):
@@ -155,12 +230,9 @@ class ServerServices:
 
         tools: dict[str, dict] = {}
         for id in ids:
-            if id.startswith('server:mcp:'):
-                server = id.removeprefix('server:mcp:')
-                connected = await connect_mcp_server(request, server, self.user, extra)
-                if not connected:
-                    raise WorkflowError(f'Không dùng được máy chủ MCP “{server}”.')
-                client, specs = connected
+            if id.startswith(MCP_PREFIX):
+                server = id.removeprefix(MCP_PREFIX)
+                client, specs = await self._connect_mcp(id, extra)
                 await client.disconnect()
                 for spec in specs:
                     name = re.sub(r'[^a-zA-Z0-9_-]', '_', f'{server}_{spec["name"]}')
@@ -294,6 +366,25 @@ class ServerServices:
         return result.items
 
 
+def read_mcp_result(tool: str, result: dict) -> Any:
+    """What a tool answered: its data when it sends data, otherwise its text."""
+    content = result.get('content') or []
+    text = '\n'.join(part.get('text') or '' for part in content if part.get('type') == 'text')
+    if result.get('isError'):
+        raise WorkflowError(f'Công cụ “{tool}” báo lỗi: {text[:2000] or "không rõ lý do"}')
+    data = result.get('structuredContent')
+    if data is not None:
+        # Python servers wrap what is not an object this way.
+        value = data['result'] if isinstance(data, dict) and data.keys() == {'result'} else data
+    elif not text and content:
+        raise WorkflowError(f'Công cụ “{tool}” trả về ảnh hoặc tệp. Luồng chỉ nhận được chữ và JSON.')
+    else:
+        value = text
+    if len(to_text(value)) > MCP_MAX_CHARS:
+        raise WorkflowError(f'Kết quả của công cụ “{tool}” lớn hơn {MCP_MAX_CHARS // 1_000_000} triệu ký tự.')
+    return value
+
+
 def _decode(body: bytes, response: aiohttp.ClientResponse) -> str:
     try:
         return body.decode(response.charset or 'utf-8', errors='replace')
@@ -324,27 +415,34 @@ class Trace:
 
 
 async def run_stored(
-    app, workflow: WorkflowModel, trigger: str, item: Any, started: Callable[[str], Awaitable[None]] | None = None
+    app, workflow: WorkflowModel, trigger: str, item: Any, watch: Callable[[dict], Awaitable[None]] | None = None
 ) -> tuple[str, list | None]:
-    """Run a saved workflow with nobody watching. Returns the run's id, and its result unless it failed."""
+    """Run a saved workflow outside the editor. Returns the run's id, and its result unless it failed."""
     from open_webui.socket.main import sio
     from open_webui.utils.automations import run_slot
 
     run_id = await WorkflowRuns.start(workflow, trigger, item)
     room = f'user:{workflow.user_id}'
     trace, answer, items, error = Trace(), None, None, None
+
+    async def report(event: dict) -> None:
+        await trace.add(event)
+        if watch:
+            await watch(event)
+
     try:
         async with asyncio.timeout(RUN_TIMEOUT), run_slot():
             user = await get_verified_user_by_id(workflow.user_id)
-            if not await (can_receive_webhooks if trigger == 'webhook' else can_schedule)(user):
+            if not await (can_receive_webhooks if trigger in ('webhook', 'mcp') else can_schedule)(user):
                 raise WorkflowError('Chủ luồng không còn quyền chạy tự động.')
             await sio.emit('workflow:run', {'id': run_id, 'workflow_id': workflow.id, 'status': 'running'}, room=room)
-            result = await Execution(workflow.data, ServerServices(app, user), report=trace.add).run([item])
+            result = await Execution(workflow.data, ServerServices(app, user), report=report).run([item])
             answer, items = result.answer, result.items if result.reached else []
     except TimeoutError:
         error = f'Đã dừng vì chạy quá {RUN_TIMEOUT // 60} phút.'
     except asyncio.CancelledError:
-        await asyncio.shield(WorkflowRuns.finish(run_id, trace.events, None, 'Máy chủ dừng trong lúc luồng đang chạy.'))
+        reason = 'Ứng dụng gọi đã ngắt kết nối, hoặc máy chủ dừng' if trigger == 'mcp' else 'Máy chủ dừng'
+        await asyncio.shield(WorkflowRuns.finish(run_id, trace.events, None, f'{reason} trong lúc luồng đang chạy.'))
         raise
     except Exception as e:
         if not isinstance(e, WorkflowError):
@@ -352,7 +450,8 @@ async def run_stored(
         error = str(e) or type(e).__name__
     await WorkflowRuns.finish(run_id, trace.events, answer, error)
     status = 'error' if error else 'success'
-    if error:
+    # Over MCP the caller is told instead.
+    if error and trigger != 'mcp':
         await _notify_failure(workflow, run_id, error)
     await sio.emit('workflow:run', {'id': run_id, 'workflow_id': workflow.id, 'status': status}, room=room)
     if error and trigger != 'error':

@@ -17,6 +17,7 @@
 		rootOf,
 		type Operator
 	} from './expression';
+	import McpForm from './McpForm.svelte';
 	import TriggerForm from './TriggerForm.svelte';
 	import type { Condition, Step } from './workflow';
 	export let data: Step;
@@ -26,7 +27,7 @@
 	/** What the steps before this one returned in the last run, by name. */
 	export let outputs: Map<string, unknown[]>;
 	export let hideModel = false;
-	const { resources, manageKeys } = getContext<ResourceContext>('resources');
+	const { resources, manageKeys, addServer } = getContext<ResourceContext>('resources');
 
 	let headerText = Object.entries(data.headers ?? {})
 		.map(([k, v]) => k + ': ' + v)
@@ -102,7 +103,8 @@
 		'output',
 		'code',
 		'mail',
-		'sendmail'
+		'sendmail',
+		'mcp'
 	].includes(data.kind);
 	$: fallible = [
 		'ai',
@@ -113,7 +115,8 @@
 		'if',
 		'switch',
 		'mail',
-		'sendmail'
+		'sendmail',
+		'mcp'
 	].includes(data.kind);
 	$: mailboxes = $resources.credentials.filter((c) => c.type === 'gmail');
 </script>
@@ -166,7 +169,8 @@
 					/>
 					{tool.name || tool.id}</label
 				>
-			{:else}<small>Chưa có công cụ nào. Thêm trong Workspace → Tools.</small>{/each}
+			{:else}<small>Chưa có công cụ nào. Thêm trong Workspace → Tools hoặc thêm máy chủ MCP.</small
+				>{/each}
 			{#each (data.tools ?? []).filter((id) => !$resources.tools.some((t) => t.id === id)) as id}
 				<label class="check"
 					><input
@@ -180,6 +184,7 @@
 					{id} (không khả dụng)</label
 				>
 			{/each}
+			{#if addServer}<button type="button" on:click={addServer}>＋ Thêm máy chủ MCP</button>{/if}
 		</fieldset>
 		<label class="check"
 			><input
@@ -521,6 +526,8 @@
 			</select></label
 		>
 		<small>Chạy bản đã lưu của luồng đó với các mục hiện có, rồi nhận lại kết quả của nó.</small>
+	{:else if data.kind === 'mcp'}
+		<McpForm {data} {change} />
 	{:else if data.kind === 'mail' || data.kind === 'sendmail'}
 		<div class="with">
 			<label
@@ -800,7 +807,7 @@
 		grid-template-columns: 1fr 1fr;
 		gap: 8px;
 	}
-	.with {
+	.form :global(.with) {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 8px;
@@ -811,7 +818,7 @@
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
 		gap: 6px;
 	}
-	.form small[role='alert'],
+	.form :global(small[role='alert']),
 	.form .bad {
 		color: #d75249;
 		opacity: 1;

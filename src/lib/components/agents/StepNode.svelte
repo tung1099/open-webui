@@ -38,11 +38,13 @@
 				? (step.method ?? 'GET') + ' ' + (step.url ?? '')
 				: step.kind === 'sendmail'
 					? step.to || 'Gửi cho chính mình'
-					: step.kind === 'input'
-						? ['Tin nhắn', step.schedule && 'Lịch', step.webhook && 'Webhook']
-								.filter(Boolean)
-								.join(' · ')
-						: '';
+					: step.kind === 'mcp'
+						? (step.tool ?? '')
+						: step.kind === 'input'
+							? ['Tin nhắn', step.schedule && 'Lịch', step.webhook && 'Webhook', step.mcp && 'MCP']
+									.filter(Boolean)
+									.join(' · ')
+							: '';
 	$: middle = !['input', 'output'].includes(step.kind);
 </script>
 

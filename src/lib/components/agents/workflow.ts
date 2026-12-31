@@ -21,6 +21,7 @@ export type Kind =
 	| 'subflow'
 	| 'mail'
 	| 'sendmail'
+	| 'mcp'
 	| 'stop'
 	| 'output'
 	| 'note';
@@ -33,6 +34,17 @@ export type Step = {
 	schedule?: string;
 	message?: string;
 	webhook?: { method: string; respond: 'now' | 'end' };
+	/** input: what an AI app sees of the workflow. Without fields it sends one text, which `message` explains. */
+	mcp?: {
+		description: string;
+		message?: string;
+		fields?: {
+			name: string;
+			type: 'text' | 'number' | 'flag';
+			note?: string;
+			optional?: boolean;
+		}[];
+	};
 	/** tool: only in the built-in templates, which run in the browser. */
 	source?: 'weather' | 'air';
 	skill?: string;
@@ -80,6 +92,10 @@ export type Step = {
 	to?: string;
 	subject?: string;
 	word?: boolean;
+	/** mcp: a tool of an MCP server, and what each of its inputs gets. */
+	server?: string;
+	tool?: string;
+	arguments?: Record<string, string>;
 	/** note */
 	width?: number;
 	height?: number;

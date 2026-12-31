@@ -10,10 +10,10 @@
 	} from '$lib/apis/workflows';
 	import { socket } from '$lib/stores';
 	import { getAccessToken } from '$lib/stores/session';
-	/** Runs that the schedule, the webhook or a failing workflow started. They are kept on the server. */
+	/** Runs that the schedule, the webhook, an AI app or a failing workflow started. They are kept on the server. */
 	export let id: string;
 	export let show: (run: WorkflowRun) => void;
-	const triggers = { schedule: 'Lịch', webhook: 'Webhook', error: 'Luồng khác bị lỗi' };
+	const triggers = { schedule: 'Lịch', webhook: 'Webhook', mcp: 'MCP', error: 'Luồng khác bị lỗi' };
 	const states = { running: 'Đang chạy', success: 'Thành công', error: 'Lỗi' };
 	let runs: WorkflowRunSummary[] | undefined;
 	let shown = '';
@@ -54,7 +54,7 @@
 	<button on:click={load}>Tải lại</button>
 	{#if runs?.length}<button on:click={clear}>Xóa</button>{/if}
 </header>
-<small>100 lượt gần nhất do lịch hoặc webhook chạy. Nhấn một lượt để xem trên sơ đồ.</small>
+<small>100 lượt gần nhất do lịch, webhook hoặc MCP chạy. Nhấn một lượt để xem trên sơ đồ.</small>
 {#each runs ?? [] as run (run.id)}
 	<button class="run" class:active={shown === run.id} on:click={() => open(run)}>
 		<i class={run.status}>{run.status === 'success' ? '✓' : run.status === 'error' ? '!' : '…'}</i>
